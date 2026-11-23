@@ -96,6 +96,10 @@
     <string name="delete_confirm_title">このメモを削除しますか？</string>
     <string name="delete_confirm_message">「%1$s」を削除します。元に戻せません。</string>
     <string name="note_copied">本文をコピーしました</string>
+    <string name="note_action_pin">ピン留め</string>
+    <string name="note_action_unpin">ピン留めを外す</string>
+    <string name="note_action_color">色</string>
+    <string name="note_pinned">ピン留め済み</string>
     <string name="menu_open">開く</string>
     <string name="menu_revert">変更を戻す</string>
     <string name="menu_copy">コピー</string>

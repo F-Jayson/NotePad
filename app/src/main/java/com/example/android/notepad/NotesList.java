@@ -23,16 +23,19 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.app.ListActivity;
 import android.content.ClipboardManager;
 import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.ContentUris;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
-import android.content.res.TypedArray;
 import android.database.Cursor;
+import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -46,11 +49,14 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
 import android.util.Log;
 import android.view.ContextMenu;
+import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.view.ContextMenu.ContextMenuInfo;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
@@ -58,6 +64,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.AbsListView;
 import android.widget.AdapterView;
+import android.widget.LinearLayout;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ImageView;
@@ -93,6 +100,8 @@ public class NotesList extends ListActivity {
             NotePad.Notes.COLUMN_NAME_TITLE, // 1
             NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, // 追加时间列，保留标题列的索引。
             NotePad.Notes.COLUMN_NAME_NOTE, // T04 追加正文列，用于卡片中的正文摘要。
+            NotePad.Notes.COLUMN_NAME_PINNED,
+            NotePad.Notes.COLUMN_NAME_COLOR,
     };
 
     /** 行 ID 所在列，用于给卡片分配点缀色。 */
@@ -103,6 +112,14 @@ public class NotesList extends ListActivity {
 
     /** 正文列，与 {@link #PROJECTION} 的顺序一致，供复制纯文本使用。 */
     private static final int COLUMN_INDEX_NOTE = 3;
+
+    private static final int COLUMN_INDEX_PINNED = 4;
+    private static final int COLUMN_INDEX_COLOR = 5;
+
+    /** 用户可选的卡片色点，顺序与颜色资源一一对应。 */
+    static final String[] NOTE_COLOR_KEYS = {
+            "mint", "sky", "lavender", "peach", "lemon"
+    };
 
     // 使用参数绑定传递搜索词，两个 LIKE 条件共同作用于当前 URI 的结果。
     private static final String SEARCH_SELECTION =
@@ -135,7 +152,6 @@ public class NotesList extends ListActivity {
     private TextView emptyDetail;
 
     // 卡片点缀色与搜索高亮颜色，随深浅模式从资源读取。
-    private int[] tagColors;
     private int highlightColor;
     private int markColor;
 
@@ -194,7 +210,11 @@ public class NotesList extends ListActivity {
          * to be this Activity. The effect is that context menus are enabled for items in the
          * ListView, and the context menu is handled by a method in NotesList.
          */
-        getListView().setOnCreateContextMenuListener(this);
+        // 长按打开底部操作条，不再使用系统上下文菜单。
+        getListView().setOnItemLongClickListener((parent, view, position, id) -> {
+            showNoteActions(position, id);
+            return true;
+        });
 
         /*
          * The following two arrays create a "map" between columns in the cursor and view IDs
@@ -214,13 +234,7 @@ public class NotesList extends ListActivity {
         // 保留原有标题控件 ID，在标题下方绑定修改时间和正文摘要。
         int[] viewIDs = { android.R.id.text1, R.id.note_modified, R.id.note_preview };
 
-        // 读取卡片点缀色与高亮色，深浅模式各有一套。
-        TypedArray tags = getResources().obtainTypedArray(R.array.np_tags);
-        tagColors = new int[tags.length()];
-        for (int i = 0; i < tagColors.length; i++) {
-            tagColors[i] = tags.getColor(i, 0);
-        }
-        tags.recycle();
+        // 搜索高亮色。卡片色点改由笔记自己的颜色列决定。
         highlightColor = getResources().getColor(R.color.np_highlight);
         markColor = getResources().getColor(R.color.np_search_mark);
 
@@ -236,11 +250,13 @@ public class NotesList extends ListActivity {
             @Override
             public void bindView(View view, Context context, Cursor cursor) {
                 super.bindView(view, context, cursor);
-                // 按笔记 ID 轮换点缀色，同一条笔记在搜索和重排后颜色不变。
                 View dot = view.findViewById(R.id.note_accent);
-                long noteId = cursor.getLong(COLUMN_INDEX_ID);
-                int color = tagColors[(int) (Math.abs(noteId) % tagColors.length)];
+                int color = getResources().getColor(colorResForKey(
+                        cursor.getString(COLUMN_INDEX_COLOR)));
                 ((GradientDrawable) dot.getBackground().mutate()).setColor(color);
+                View pin = view.findViewById(R.id.note_pin);
+                boolean pinned = cursor.getInt(COLUMN_INDEX_PINNED) == 1;
+                pin.setVisibility(pinned ? View.VISIBLE : View.GONE);
             }
         };
         // 标题与摘要在搜索时高亮关键词，时间按“今天／昨天／日期”加时分显示。
@@ -1039,6 +1055,35 @@ public class NotesList extends ListActivity {
         return title.trim();
     }
 
+    /** 无法识别的颜色键按第一种薄荷绿处理。 */
+    static String normalizeColorKey(String key) {
+        if (key != null) {
+            for (String item : NOTE_COLOR_KEYS) {
+                if (item.equals(key)) {
+                    return item;
+                }
+            }
+        }
+        return NOTE_COLOR_KEYS[0];
+    }
+
+    static int colorResForKey(String key) {
+        String normalized = normalizeColorKey(key);
+        if ("sky".equals(normalized)) {
+            return R.color.np_tag_sky;
+        }
+        if ("lavender".equals(normalized)) {
+            return R.color.np_tag_lavender;
+        }
+        if ("peach".equals(normalized)) {
+            return R.color.np_tag_peach;
+        }
+        if ("lemon".equals(normalized)) {
+            return R.color.np_tag_lemon;
+        }
+        return R.color.np_tag_mint;
+    }
+
     /** 删除前确认。确认后按传入的笔记 URI 删除，取消则保持原记录。 */
     private void confirmDelete(Uri noteUri, String title) {
         new AlertDialog.Builder(this)
@@ -1049,6 +1094,113 @@ public class NotesList extends ListActivity {
                         getContentResolver().delete(noteUri, null, null))
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    /** 只写一列，不改修改时间。写完后按当前搜索词刷新列表。 */
+    private void writeNoteColumn(Uri noteUri, String column, int value) {
+        ContentValues values = new ContentValues();
+        values.put(column, value);
+        getContentResolver().update(noteUri, values, null, null);
+        refreshNotes();
+    }
+
+    private void writeNoteColumn(Uri noteUri, String column, String value) {
+        ContentValues values = new ContentValues();
+        values.put(column, value);
+        getContentResolver().update(noteUri, values, null, null);
+        refreshNotes();
+    }
+
+    /**
+     * 长按笔记后的底部操作条：打开、复制正文、置顶、选色、删除。
+     * 改标题仍在编辑页第一行完成。
+     */
+    private void showNoteActions(int position, long id) {
+        Cursor cursor = (Cursor) getListAdapter().getItem(position);
+        if (cursor == null || getIntent().getData() == null) {
+            return;
+        }
+        final Uri noteUri = ContentUris.withAppendedId(getIntent().getData(), id);
+        final String title = cursor.getString(COLUMN_INDEX_TITLE);
+        final String note = cursor.getString(COLUMN_INDEX_NOTE);
+        final int[] pinned = { cursor.getInt(COLUMN_INDEX_PINNED) == 1 ? 1 : 0 };
+        final String[] colorKey = { normalizeColorKey(cursor.getString(COLUMN_INDEX_COLOR)) };
+
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        View content = getLayoutInflater().inflate(R.layout.dialog_note_actions, null);
+        dialog.setContentView(content);
+        dialog.setCanceledOnTouchOutside(true);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            WindowManager.LayoutParams params = window.getAttributes();
+            params.width = WindowManager.LayoutParams.MATCH_PARENT;
+            params.height = WindowManager.LayoutParams.WRAP_CONTENT;
+            params.gravity = Gravity.BOTTOM;
+            params.dimAmount = 0.25f;
+            window.setAttributes(params);
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+
+        TextView heading = content.findViewById(R.id.note_action_title);
+        heading.setText(titleForConfirm(this, title));
+        TextView pinButton = content.findViewById(R.id.note_action_pin);
+        pinButton.setText(pinned[0] == 1 ? R.string.note_action_unpin : R.string.note_action_pin);
+        LinearLayout colorRow = content.findViewById(R.id.note_action_colors);
+        bindColorChoices(colorRow, colorKey, noteUri);
+
+        content.findViewById(R.id.note_action_open).setOnClickListener(v -> {
+            dialog.dismiss();
+            startActivity(new Intent(Intent.ACTION_EDIT, noteUri));
+        });
+        content.findViewById(R.id.note_action_copy).setOnClickListener(v -> {
+            ClipboardManager clipboard = (ClipboardManager)
+                    getSystemService(Context.CLIPBOARD_SERVICE);
+            clipboard.setPrimaryClip(ClipData.newPlainText("Note",
+                    buildCopyPlainText(title, note)));
+            Toast.makeText(this, R.string.note_copied, Toast.LENGTH_SHORT).show();
+            dialog.dismiss();
+        });
+        pinButton.setOnClickListener(v -> {
+            pinned[0] = pinned[0] == 1 ? 0 : 1;
+            writeNoteColumn(noteUri, NotePad.Notes.COLUMN_NAME_PINNED, pinned[0]);
+            pinButton.setText(pinned[0] == 1
+                    ? R.string.note_action_unpin : R.string.note_action_pin);
+        });
+        content.findViewById(R.id.note_action_delete).setOnClickListener(v -> {
+            dialog.dismiss();
+            confirmDelete(noteUri, title);
+        });
+        dialog.show();
+    }
+
+    /** 五种色点。选中项加描边，写入颜色键，不改修改时间。 */
+    private void bindColorChoices(LinearLayout row, String[] colorKey, Uri noteUri) {
+        row.removeAllViews();
+        float density = getResources().getDisplayMetrics().density;
+        int size = Math.round(28 * density);
+        int gap = Math.round(10 * density);
+        for (String key : NOTE_COLOR_KEYS) {
+            View dot = new View(this);
+            GradientDrawable shape = new GradientDrawable();
+            shape.setShape(GradientDrawable.OVAL);
+            shape.setColor(getResources().getColor(colorResForKey(key)));
+            if (key.equals(colorKey[0])) {
+                shape.setStroke(Math.round(2 * density),
+                        getResources().getColor(R.color.np_accent));
+            }
+            dot.setBackground(shape);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+            lp.setMarginEnd(gap);
+            dot.setLayoutParams(lp);
+            dot.setOnClickListener(v -> {
+                colorKey[0] = key;
+                writeNoteColumn(noteUri, NotePad.Notes.COLUMN_NAME_COLOR, key);
+                bindColorChoices(row, colorKey, noteUri);
+            });
+            row.addView(dot);
+        }
     }
 
     /**

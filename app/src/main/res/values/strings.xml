@@ -125,6 +125,11 @@
     <string name="delete_confirm_title">删除这条笔记？</string>
     <string name="delete_confirm_message">将删除「%1$s」。此操作不能撤销。</string>
     <string name="note_copied">已复制正文</string>
+    <!-- T17 长按操作条：置顶、取消置顶和自选色点。 -->
+    <string name="note_action_pin">置顶</string>
+    <string name="note_action_unpin">取消置顶</string>
+    <string name="note_action_color">颜色</string>
+    <string name="note_pinned">已置顶</string>
     <string name="menu_open">打开</string>
     <string name="menu_revert">撤销修改</string>
     <string name="menu_copy">复制</string>

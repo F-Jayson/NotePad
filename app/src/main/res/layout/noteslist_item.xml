@@ -38,15 +38,32 @@
         android:paddingBottom="14dp"
         android:stateListAnimator="@animator/card_press">
 
-        <!-- 标题最多两行，过长时在末尾省略，时间独占下一行，大字号下也不会被挤掉。 -->
-        <TextView
-            android:id="@android:id/text1"
+        <!-- 标题最多两行。置顶时在右侧显示书签，不挤掉时间行。 -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:lineSpacingExtra="2dp"
-            android:maxLines="2"
-            android:textAppearance="@style/NotePad.Text.CardTitle" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@android:id/text1"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:lineSpacingExtra="2dp"
+                android:maxLines="2"
+                android:textAppearance="@style/NotePad.Text.CardTitle" />
+
+            <ImageView
+                android:id="@+id/note_pin"
+                android:layout_width="16dp"
+                android:layout_height="22dp"
+                android:layout_marginStart="8dp"
+                android:contentDescription="@string/note_pinned"
+                android:src="@drawable/ic_np_bookmark"
+                android:visibility="gone" />
+        </LinearLayout>
 
         <!-- 正文摘要：去掉与标题重复的开头，搜索时从命中位置附近截取。 -->
         <TextView

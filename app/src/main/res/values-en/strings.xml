@@ -96,6 +96,10 @@
     <string name="delete_confirm_title">Delete this note?</string>
     <string name="delete_confirm_message">“%1$s” will be deleted. This cannot be undone.</string>
     <string name="note_copied">Note copied</string>
+    <string name="note_action_pin">Pin</string>
+    <string name="note_action_unpin">Unpin</string>
+    <string name="note_action_color">Color</string>
+    <string name="note_pinned">Pinned</string>
     <string name="menu_open">Open</string>
     <string name="menu_revert">Revert changes</string>
     <string name="menu_copy">Copy</string>

@@ -121,7 +121,8 @@ public final class NotePad {
         /**
          * The default sort order for this table
          */
-        public static final String DEFAULT_SORT_ORDER = "modified DESC";
+        // 置顶在前，其余仍按最近修改时间。未置顶笔记之间的顺序与原来一致。
+        public static final String DEFAULT_SORT_ORDER = "pinned DESC, modified DESC";
 
         /*
          * Column definitions
@@ -150,5 +151,11 @@ public final class NotePad {
          * <P>Type: INTEGER (long from System.curentTimeMillis())</P>
          */
         public static final String COLUMN_NAME_MODIFICATION_DATE = "modified";
+
+        /** 1 表示置顶，其他值视为未置顶。 */
+        public static final String COLUMN_NAME_PINNED = "pinned";
+
+        /** 卡片色点。空值或无法识别的值按薄荷绿显示。 */
+        public static final String COLUMN_NAME_COLOR = "color";
     }
 }
