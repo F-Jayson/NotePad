@@ -20,6 +20,7 @@ import static com.example.android.notepad.R.*;
 
 import android.app.ActionBar;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -1501,8 +1502,8 @@ public class NoteEditor extends Activity {
             finish();
             return true;
         } else if (id == R.id.menu_delete) {
-            deleteNote();
-            finish();
+            // 确认后才删除并离开；取消时留在编辑页，笔记保持原样。
+            confirmDeleteNote();
             return true;
         } else if (id == R.id.menu_revert) {
             cancelNote();
@@ -1673,6 +1674,24 @@ public class NoteEditor extends Activity {
         }
         setResult(RESULT_CANCELED);
         finish();
+    }
+
+    /** 编辑页删除前确认。标题取输入框第一行，空白时显示「无标题」。 */
+    private void confirmDeleteNote() {
+        String rawTitle = "";
+        if (mText != null) {
+            rawTitle = splitTitleAndNote(mText.getText().toString())[0];
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.delete_confirm_title)
+                .setMessage(getString(R.string.delete_confirm_message,
+                        NotesList.titleForConfirm(this, rawTitle)))
+                .setPositiveButton(R.string.menu_delete, (dialog, which) -> {
+                    deleteNote();
+                    finish();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     /**

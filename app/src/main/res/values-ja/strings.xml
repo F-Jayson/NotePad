@@ -91,6 +91,9 @@
     <string name="style_markdown_title">Markdown 記法を有効にする</string>
     <string name="style_markdown_desc">リアルタイム装飾・書式バー・閲覧プレビューに対応</string>
     <string name="menu_delete">削除</string>
+    <string name="delete_confirm_title">このメモを削除しますか？</string>
+    <string name="delete_confirm_message">「%1$s」を削除します。元に戻せません。</string>
+    <string name="note_copied">本文をコピーしました</string>
     <string name="menu_open">開く</string>
     <string name="menu_revert">変更を戻す</string>
     <string name="menu_copy">コピー</string>

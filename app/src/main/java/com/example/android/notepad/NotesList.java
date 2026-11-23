@@ -65,6 +65,7 @@ import android.widget.ListView;
 import android.widget.PopupMenu;
 import android.widget.SimpleCursorAdapter;
 import android.widget.TextView;
+import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
@@ -99,6 +100,9 @@ public class NotesList extends ListActivity {
 
     /** The index of the title column */
     private static final int COLUMN_INDEX_TITLE = 1;
+
+    /** 正文列，与 {@link #PROJECTION} 的顺序一致，供复制纯文本使用。 */
+    private static final int COLUMN_INDEX_NOTE = 3;
 
     // 使用参数绑定传递搜索词，两个 LIKE 条件共同作用于当前 URI 的结果。
     private static final String SEARCH_SELECTION =
@@ -994,34 +998,57 @@ public class NotesList extends ListActivity {
             startActivity(new Intent(Intent.ACTION_EDIT, noteUri));
             return true;
         } else if (id == R.id.context_copy) { //BEGIN_INCLUDE(copy)
-            // Gets a handle to the clipboard service.
+            // 复制标题和正文的纯文本，方便贴到其他应用；应用内粘贴仍兼容旧的笔记 URI。
+            Cursor cursor = (Cursor) getListAdapter().getItem(info.position);
+            String title = cursor == null ? "" : cursor.getString(COLUMN_INDEX_TITLE);
+            String note = cursor == null ? "" : cursor.getString(COLUMN_INDEX_NOTE);
             ClipboardManager clipboard = (ClipboardManager)
                     getSystemService(Context.CLIPBOARD_SERVICE);
-
-            // Copies the notes URI to the clipboard. In effect, this copies the note itself
-            clipboard.setPrimaryClip(ClipData.newUri(   // new clipboard item holding a URI
-                    getContentResolver(),               // resolver to retrieve URI info
-                    "Note",                             // label for the clip
-                    noteUri));                          // the URI
-
-            // Returns to the caller and skips further processing.
+            clipboard.setPrimaryClip(ClipData.newPlainText("Note", buildCopyPlainText(title, note)));
+            Toast.makeText(this, R.string.note_copied, Toast.LENGTH_SHORT).show();
             return true;
             //END_INCLUDE(copy)
         } else if (id == R.id.context_delete) {
-            // Deletes the note from the provider by passing in a URI in note ID format.
-            // Please see the introductory note about performing provider operations on the
-            // UI thread.
-            getContentResolver().delete(
-                    noteUri,  // The URI of the provider
-                    null,     // No where clause is needed, since only a single note ID is being
-                    // passed in.
-                    null      // No where clause is used, so no where arguments are needed.
-            );
-
-            // Returns to the caller and skips further processing.
+            // 先确认再按该行真实 ID 删除，取消时不改数据库。
+            Cursor cursor = (Cursor) getListAdapter().getItem(info.position);
+            String title = cursor == null ? "" : cursor.getString(COLUMN_INDEX_TITLE);
+            confirmDelete(noteUri, title);
             return true;
         }
         return super.onContextItemSelected(item);
+    }
+
+    /**
+     * 拼出可粘贴的纯文本。标题去掉首尾空白后仍有内容时，结果是标题、换行、正文；
+     * 否则只返回正文。空笔记得到空字符串。
+     */
+    static String buildCopyPlainText(String title, String note) {
+        String safeTitle = title == null ? "" : title.trim();
+        String safeNote = note == null ? "" : note;
+        if (safeTitle.isEmpty()) {
+            return safeNote;
+        }
+        return safeTitle + "\n" + safeNote;
+    }
+
+    /** 确认框里展示的标题。空白标题用「无标题」，避免对话框里出现空引号。 */
+    static String titleForConfirm(Context context, String title) {
+        if (title == null || title.trim().isEmpty()) {
+            return context.getString(R.string.note_untitled);
+        }
+        return title.trim();
+    }
+
+    /** 删除前确认。确认后按传入的笔记 URI 删除，取消则保持原记录。 */
+    private void confirmDelete(Uri noteUri, String title) {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.delete_confirm_title)
+                .setMessage(getString(R.string.delete_confirm_message,
+                        titleForConfirm(this, title)))
+                .setPositiveButton(R.string.menu_delete, (dialog, which) ->
+                        getContentResolver().delete(noteUri, null, null))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     /**

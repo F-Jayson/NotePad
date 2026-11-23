@@ -119,6 +119,10 @@
     <string name="style_markdown_title">启用 Markdown 语法</string>
     <string name="style_markdown_desc">开启后支持实时语法高亮、快捷格式条与阅读预览</string>
     <string name="menu_delete">删除</string>
+    <!-- T15 删除前确认，以及把标题和正文作为纯文本复制出去。 -->
+    <string name="delete_confirm_title">删除这条笔记？</string>
+    <string name="delete_confirm_message">将删除「%1$s」。此操作不能撤销。</string>
+    <string name="note_copied">已复制正文</string>
     <string name="menu_open">打开</string>
     <string name="menu_revert">撤销修改</string>
     <string name="menu_copy">复制</string>

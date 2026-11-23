@@ -91,6 +91,9 @@
     <string name="style_markdown_title">Enable Markdown syntax</string>
     <string name="style_markdown_desc">Live syntax styling, formatting bar, and reading preview</string>
     <string name="menu_delete">Delete</string>
+    <string name="delete_confirm_title">Delete this note?</string>
+    <string name="delete_confirm_message">“%1$s” will be deleted. This cannot be undone.</string>
+    <string name="note_copied">Note copied</string>
     <string name="menu_open">Open</string>
     <string name="menu_revert">Revert changes</string>
     <string name="menu_copy">Copy</string>
