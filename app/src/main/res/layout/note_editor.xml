@@ -13,18 +13,20 @@
      See the License for the specific language governing permissions and
      limitations under the License.
 -->
-<!-- 外层处理系统栏留白，避免窗口 Insets 覆盖正文的页边距。 -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- 外层处理系统栏留白，竖向容纳纸张卡片与可选的 Markdown 快捷格式条。 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fitsSystemWindows="true"
+    android:orientation="vertical"
     android:background="@color/np_editor_background">
 
     <!-- 书签固定在纸面右上角，正文第一行直接作为可编辑标题，整体在一个输入框内滚动。 -->
     <FrameLayout
         android:id="@+id/editor_page"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:layout_marginStart="12dp"
         android:layout_marginEnd="12dp"
         android:layout_marginTop="4dp"
@@ -53,6 +55,28 @@
             android:inputType="textCapSentences|textMultiLine"
             android:imeOptions="flagNoExtractUi" />
 
+        <!-- T14 Markdown 阅读预览区，仅在用户开启 Markdown 且切换至预览态时显示。 -->
+        <ScrollView
+            android:id="@+id/markdown_preview_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone"
+            android:scrollbars="vertical">
+
+            <TextView
+                android:id="@+id/markdown_preview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="@dimen/np_page_margin"
+                android:paddingEnd="@dimen/np_page_margin"
+                android:paddingTop="28dp"
+                android:paddingBottom="36dp"
+                android:textSize="18sp"
+                android:lineSpacingExtra="6sp"
+                android:textColor="@color/np_editor_ink"
+                android:textIsSelectable="true" />
+        </ScrollView>
+
         <ImageView
             android:id="@+id/editor_bookmark"
             android:layout_width="15dp"
@@ -73,4 +97,23 @@
             android:textSize="11sp"
             android:textColor="@color/np_text_tertiary" />
     </FrameLayout>
-</FrameLayout>
+
+    <!-- T14 Markdown 底部快捷格式条，仅在开启 Markdown 且处于编辑态时显示。 -->
+    <HorizontalScrollView
+        android:id="@+id/markdown_toolbar_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:visibility="gone"
+        android:background="@color/np_surface"
+        android:scrollbars="none"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp">
+
+        <LinearLayout
+            android:id="@+id/markdown_toolbar"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+</LinearLayout>

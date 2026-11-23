@@ -646,6 +646,10 @@ public class NotesList extends ListActivity {
         }
         String text = note.length() > PREVIEW_SOURCE_LIMIT
                 ? note.substring(0, PREVIEW_SOURCE_LIMIT) : note;
+        // 用户开启 Markdown 时，列表卡片摘要自动剥离常见标记符号以保持阅读整洁。
+        if (EditorStylePrefs.isMarkdownEnabled(this)) {
+            text = MarkdownRenderer.stripSyntaxForPreview(text);
+        }
         text = WHITESPACE.matcher(text).replaceAll(" ").trim();
         String plainTitle = title == null ? "" : WHITESPACE.matcher(title).replaceAll(" ").trim();
         if (!plainTitle.isEmpty() && text.startsWith(plainTitle)) {

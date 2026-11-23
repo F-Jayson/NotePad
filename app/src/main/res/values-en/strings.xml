@@ -85,6 +85,11 @@
     <string name="spacing_normal">Normal</string>
     <string name="spacing_relaxed">Relaxed</string>
     <string name="editor_stats_format">%1$d chars · %2$d lines</string>
+    <string name="menu_markdown">Markdown syntax</string>
+    <string name="menu_preview">Preview</string>
+    <string name="menu_edit_mode">Edit</string>
+    <string name="style_markdown_title">Enable Markdown syntax</string>
+    <string name="style_markdown_desc">Live syntax styling, formatting bar, and reading preview</string>
     <string name="menu_delete">Delete</string>
     <string name="menu_open">Open</string>
     <string name="menu_revert">Revert changes</string>

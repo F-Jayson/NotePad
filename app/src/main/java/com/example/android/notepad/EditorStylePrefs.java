@@ -17,6 +17,8 @@ final class EditorStylePrefs {
     static final String KEY_FONT_SIZE_SP = "editor_font_size_sp";
     static final String KEY_INK_COLOR = "editor_ink_color";
     static final String KEY_LINE_SPACING = "editor_line_spacing";
+    // T14 手动控制是否启用 Markdown 语法（默认关闭，普通用户保持纯文本体验）。
+    static final String KEY_MARKDOWN_ENABLED = "editor_markdown_enabled";
 
     // 六种信纸材质标识，默认沿用白纸并兼容旧版 warm_paper 键。
     static final String PAPER_WHITE = "white";
@@ -144,6 +146,15 @@ final class EditorStylePrefs {
     static void setLineSpacing(Context context, String spacing) {
         String normalized = isValidIn(spacing, ALL_SPACINGS) ? spacing : SPACING_NORMAL;
         prefs(context).edit().putString(KEY_LINE_SPACING, normalized).apply();
+    }
+
+    /** 是否由用户手动开启了 Markdown 语法支持，默认关闭。 */
+    static boolean isMarkdownEnabled(Context context) {
+        return prefs(context).getBoolean(KEY_MARKDOWN_ENABLED, false);
+    }
+
+    static void setMarkdownEnabled(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean(KEY_MARKDOWN_ENABLED, enabled).apply();
     }
 
     /** 将字体族键解析为 Android 原生 Typeface（兼容 API 19+）。 */

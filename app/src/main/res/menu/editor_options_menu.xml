@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 样式与保存在顶栏，白纸/暖纸快捷项、撤销和删除收纳在更多菜单中以兼容既有测试与入口。 -->
+<!-- 预览（仅开启 Markdown 时显示）、样式与保存在顶栏，Markdown 开关、撤销和删除收纳在更多菜单。 -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/menu_preview"
+          android:title="@string/menu_preview"
+          android:visible="false"
+          android:showAsAction="always" />
     <item android:id="@+id/menu_style"
           android:title="@string/menu_style"
           android:showAsAction="always" />
@@ -9,6 +13,10 @@
           android:alphabeticShortcut='s'
           android:title="@string/menu_save"
           android:showAsAction="always" />
+    <item android:id="@+id/menu_markdown"
+          android:title="@string/menu_markdown"
+          android:checkable="true"
+          android:showAsAction="never" />
     <item android:id="@+id/menu_paper"
           android:title="@string/menu_paper"
           android:showAsAction="never">

@@ -48,6 +48,7 @@ import android.text.Layout;
 import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.text.method.LinkMovementMethod;
 import android.text.style.RelativeSizeSpan;
 import android.text.style.StyleSpan;
 import android.text.style.TypefaceSpan;
@@ -62,11 +63,16 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
+import android.widget.Switch;
 import android.widget.TextView;
+
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * This Activity handles "editing" a note, where editing is responding to
@@ -111,6 +117,14 @@ public class NoteEditor extends Activity {
     private Cursor mCursor;
     private LinedEditText mText;
     private TextView mStatsView;
+    // T14 Markdown 阅读预览区与底部快捷格式条。
+    private View mPreviewScroll;
+    private TextView mPreviewText;
+    private View mMarkdownToolbarScroll;
+    private boolean mPreviewMode;
+    private boolean mHandlingAutoContinue;
+    private int mPendingNewlineIndex = -1;
+    private static final Pattern MD_ORDERED_PREFIX = Pattern.compile("^(\\d+)\\.\\s(.*)$");
     private String mOriginalTitle;
     private String mOriginalContent;
     // 记录最近一次载入或保存后的完整输入框文本，用于准确判断用户是否做了改动。
@@ -484,7 +498,15 @@ public class NoteEditor extends Activity {
         // Gets a handle to the EditText in the the layout.
         mText = findViewById(R.id.note);
         mStatsView = findViewById(R.id.editor_stats);
-        // 实时为正文第一行施加标题排版，并刷新底部轻量字数与行数统计。
+        mPreviewScroll = findViewById(R.id.markdown_preview_scroll);
+        mPreviewText = findViewById(R.id.markdown_preview);
+        mMarkdownToolbarScroll = findViewById(R.id.markdown_toolbar_scroll);
+        if (mPreviewText != null) {
+            // 使阅读态中的待办复选框与链接可点击。
+            mPreviewText.setMovementMethod(LinkMovementMethod.getInstance());
+        }
+        setupMarkdownToolbar();
+        // 实时为正文第一行施加标题排版；开启 Markdown 时附带轻高亮与列表回车续行。
         mText.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -492,11 +514,22 @@ public class NoteEditor extends Activity {
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if (!mHandlingAutoContinue && count == 1 && start >= 0 && start < s.length()
+                        && s.charAt(start) == '\n'
+                        && EditorStylePrefs.isMarkdownEnabled(NoteEditor.this)) {
+                    mPendingNewlineIndex = start;
+                }
             }
 
             @Override
             public void afterTextChanged(Editable s) {
+                if (mPendingNewlineIndex >= 0) {
+                    int newlineIdx = mPendingNewlineIndex;
+                    mPendingNewlineIndex = -1;
+                    tryAutoContinueMarkdownList(s, newlineIdx);
+                }
                 applyFirstLineTitleStyle(s);
+                applyMarkdownHighlightIfEnabled(s);
                 updateStatsBar(s);
             }
         });
@@ -778,8 +811,240 @@ public class NoteEditor extends Activity {
     private <T> void removeForeignTitleSpans(Editable editable, Class<T> type, T keep) {
         T[] spans = editable.getSpans(0, editable.length(), type);
         for (T span : spans) {
-            if (span != keep && (editable.getSpanFlags(span) & Spanned.SPAN_COMPOSING) == 0) {
+            // 保留首行标题 span、Markdown 高亮 span 及输入法组合态 span。
+            if (span != keep
+                    && !(span instanceof MarkdownStyler.MdSpan)
+                    && (editable.getSpanFlags(span) & Spanned.SPAN_COMPOSING) == 0) {
                 editable.removeSpan(span);
+            }
+        }
+    }
+
+    // 开启 Markdown 时对正文施加轻量实时高亮，关闭时彻底清理 Markdown span。
+    private void applyMarkdownHighlightIfEnabled(Editable editable) {
+        if (editable == null) {
+            return;
+        }
+        if (EditorStylePrefs.isMarkdownEnabled(this)) {
+            int ink = mText.getCurrentTextColor();
+            int accent = getResources().getColor(R.color.np_accent);
+            MarkdownStyler.apply(editable, ink, accent);
+        } else {
+            MarkdownStyler.clear(editable);
+        }
+    }
+
+    // Markdown 开启时，在无序/有序/待办列表行按回车自动续写前缀，空列表项再回车自动结束列表。
+    private void tryAutoContinueMarkdownList(Editable s, int newlineIdx) {
+        if (newlineIdx <= 0 || newlineIdx >= s.length() || s.charAt(newlineIdx) != '\n') {
+            return;
+        }
+        int prevStart = newlineIdx - 1;
+        while (prevStart > 0 && s.charAt(prevStart - 1) != '\n') {
+            prevStart--;
+        }
+        // 第一行是标题行，不做列表自动续行。
+        if (prevStart == 0) {
+            return;
+        }
+        String prevLine = s.subSequence(prevStart, newlineIdx).toString();
+        String insertPrefix = null;
+        boolean emptyMarker = false;
+        if (prevLine.equals("- [ ] ") || prevLine.equals("- [x] ") || prevLine.equals("- [X] ")
+                || prevLine.equals("- ") || prevLine.equals("* ")) {
+            emptyMarker = true;
+        } else if (prevLine.startsWith("- [ ] ") || prevLine.startsWith("- [x] ")
+                || prevLine.startsWith("- [X] ")) {
+            insertPrefix = "- [ ] ";
+        } else if (prevLine.startsWith("- ")) {
+            insertPrefix = "- ";
+        } else if (prevLine.startsWith("* ")) {
+            insertPrefix = "* ";
+        } else {
+            Matcher ord = MD_ORDERED_PREFIX.matcher(prevLine);
+            if (ord.matches()) {
+                if (ord.group(2).trim().isEmpty()) {
+                    emptyMarker = true;
+                } else {
+                    try {
+                        int nextNum = Integer.parseInt(ord.group(1)) + 1;
+                        insertPrefix = nextNum + ". ";
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+        }
+        if (!emptyMarker && insertPrefix == null) {
+            return;
+        }
+        mHandlingAutoContinue = true;
+        try {
+            if (emptyMarker) {
+                s.delete(prevStart, newlineIdx + 1);
+            } else {
+                s.insert(newlineIdx + 1, insertPrefix);
+            }
+        } finally {
+            mHandlingAutoContinue = false;
+        }
+    }
+
+    // 构建底部可横滑的 Markdown 快捷格式条按钮。
+    private void setupMarkdownToolbar() {
+        LinearLayout bar = findViewById(R.id.markdown_toolbar);
+        if (bar == null) {
+            return;
+        }
+        bar.removeAllViews();
+        float density = getResources().getDisplayMetrics().density;
+        int chipBg = getResources().getColor(R.color.np_chip);
+        int textColor = getResources().getColor(R.color.np_text_primary);
+        final String[][] actions = {
+                { "H", "prefix", "## " },
+                { "B", "wrap", "**" },
+                { "I", "wrap", "*" },
+                { "S", "wrap", "~~" },
+                { "</>", "wrap", "`" },
+                { ">", "prefix", "> " },
+                { "•", "prefix", "- " },
+                { "☐", "prefix", "- [ ] " },
+                { "—", "divider", "\n---\n" }
+        };
+        for (final String[] action : actions) {
+            TextView btn = new TextView(this);
+            btn.setText(action[0]);
+            btn.setTextSize(13f);
+            btn.setTypeface(Typeface.DEFAULT_BOLD);
+            btn.setGravity(Gravity.CENTER);
+            btn.setTextColor(textColor);
+            btn.setMinWidth(Math.round(38 * density));
+            btn.setPadding(Math.round(10 * density), Math.round(6 * density),
+                    Math.round(10 * density), Math.round(6 * density));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(10 * density);
+            bg.setColor(chipBg);
+            btn.setBackground(bg);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMarginEnd(Math.round(6 * density));
+            btn.setLayoutParams(lp);
+            btn.setOnClickListener(v -> applyMarkdownToolbarAction(action[1], action[2]));
+            bar.addView(btn);
+        }
+    }
+
+    private void applyMarkdownToolbarAction(String kind, String token) {
+        if (mPreviewMode || mText == null) {
+            return;
+        }
+        Editable editable = mText.getText();
+        int start = Math.max(0, mText.getSelectionStart());
+        int end = Math.max(0, mText.getSelectionEnd());
+        if (start > end) {
+            int tmp = start;
+            start = end;
+            end = tmp;
+        }
+        if ("wrap".equals(kind)) {
+            if (end > start) {
+                editable.insert(end, token);
+                editable.insert(start, token);
+                mText.setSelection(start + token.length(), end + token.length());
+            } else {
+                editable.insert(start, token + token);
+                mText.setSelection(start + token.length());
+            }
+        } else if ("prefix".equals(kind)) {
+            int lineStart = start;
+            while (lineStart > 0 && editable.charAt(lineStart - 1) != '\n') {
+                lineStart--;
+            }
+            // 若光标仍在第一行标题，自动换行到正文再插入 Markdown 块级前缀。
+            if (lineStart == 0 && NoteEditor.findFirstLineEnd(editable) >= start) {
+                int insertAt = NoteEditor.findFirstLineEnd(editable);
+                editable.insert(insertAt, "\n" + token);
+                mText.setSelection(insertAt + 1 + token.length());
+            } else {
+                editable.insert(lineStart, token);
+                mText.setSelection(start + token.length());
+            }
+        } else if ("divider".equals(kind)) {
+            editable.insert(end, token);
+            mText.setSelection(end + token.length());
+        }
+    }
+
+    /** 切换是否启用 Markdown 语法（由用户手动控制），关闭时立即退回纯文本编辑态。 */
+    void setMarkdownEnabled(boolean enabled) {
+        EditorStylePrefs.setMarkdownEnabled(this, enabled);
+        if (!enabled && mPreviewMode) {
+            mPreviewMode = false;
+        }
+        applyEditorStyle();
+        invalidateOptionsMenu();
+    }
+
+    /** 在 Markdown 编辑态与阅读预览态之间切换。 */
+    void setPreviewMode(boolean preview) {
+        if (preview && !EditorStylePrefs.isMarkdownEnabled(this)) {
+            preview = false;
+        }
+        mPreviewMode = preview;
+        if (mPreviewMode) {
+            InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null && mText != null) {
+                imm.hideSoftInputFromWindow(mText.getWindowToken(), 0);
+            }
+            renderMarkdownPreview();
+        }
+        syncMarkdownModeViews();
+        invalidateOptionsMenu();
+    }
+
+    boolean isPreviewMode() {
+        return mPreviewMode;
+    }
+
+    private void syncMarkdownModeViews() {
+        boolean mdEnabled = EditorStylePrefs.isMarkdownEnabled(this);
+        boolean showPreview = mdEnabled && mPreviewMode;
+        if (mText != null) {
+            mText.setVisibility(showPreview ? View.GONE : View.VISIBLE);
+        }
+        if (mPreviewScroll != null) {
+            mPreviewScroll.setVisibility(showPreview ? View.VISIBLE : View.GONE);
+        }
+        if (mMarkdownToolbarScroll != null) {
+            mMarkdownToolbarScroll.setVisibility(mdEnabled && !showPreview ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void renderMarkdownPreview() {
+        if (mPreviewText == null || mText == null) {
+            return;
+        }
+        int ink = mText.getCurrentTextColor();
+        int accent = getResources().getColor(R.color.np_accent);
+        mPreviewText.setTextColor(ink);
+        mPreviewText.setTypeface(mText.getTypeface());
+        mPreviewText.setTextSize(TypedValue.COMPLEX_UNIT_PX, mText.getTextSize());
+        mPreviewText.setLineSpacing(mText.getLineSpacingExtra(), mText.getLineSpacingMultiplier());
+        CharSequence rendered = MarkdownRenderer.render(
+                mText.getText().toString(), ink, accent, this::toggleTaskLineFromPreview);
+        mPreviewText.setText(rendered);
+    }
+
+    /** 阅读态点击待办复选框时直接回写源文本并刷新渲染，随后由 onPause 保存。 */
+    void toggleTaskLineFromPreview(int sourceLineIndex) {
+        if (mText == null) {
+            return;
+        }
+        String current = mText.getText().toString();
+        String updated = MarkdownRenderer.toggleTaskAtLine(current, sourceLineIndex);
+        if (!updated.equals(current)) {
+            mText.setText(updated);
+            if (mPreviewMode) {
+                renderMarkdownPreview();
             }
         }
     }
@@ -830,6 +1095,11 @@ public class NoteEditor extends Activity {
                     res.getDisplayMetrics());
             mText.setLineSpacing(extraPx, 1.0f);
         }
+        applyMarkdownHighlightIfEnabled(mText.getText());
+        syncMarkdownModeViews();
+        if (mPreviewMode && EditorStylePrefs.isMarkdownEnabled(this)) {
+            renderMarkdownPreview();
+        }
         updateStatsBar(mText.getText());
     }
 
@@ -856,6 +1126,7 @@ public class NoteEditor extends Activity {
         final LinearLayout paperRow = content.findViewById(R.id.style_paper_row);
         final LinearLayout ruleRow1 = content.findViewById(R.id.style_rule_row_1);
         final LinearLayout ruleRow2 = content.findViewById(R.id.style_rule_row_2);
+        final Switch markdownSwitch = content.findViewById(R.id.style_markdown_switch);
         final LinearLayout fontRow = content.findViewById(R.id.style_font_row);
         final TextView sizeValue = content.findViewById(R.id.style_size_value);
         final SeekBar sizeSeek = content.findViewById(R.id.style_size_seek);
@@ -863,6 +1134,11 @@ public class NoteEditor extends Activity {
         final TextView sizePlus = content.findViewById(R.id.style_size_plus);
         final LinearLayout inkRow = content.findViewById(R.id.style_ink_row);
         final LinearLayout spacingRow = content.findViewById(R.id.style_spacing_row);
+
+        if (markdownSwitch != null) {
+            markdownSwitch.setChecked(EditorStylePrefs.isMarkdownEnabled(this));
+            markdownSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> setMarkdownEnabled(isChecked));
+        }
 
         final Runnable refreshSheet = new Runnable() {
             @Override
@@ -1151,6 +1427,17 @@ public class NoteEditor extends Activity {
 
     @Override
     public boolean onPrepareOptionsMenu(Menu menu) {
+        // 仅当用户手动开启 Markdown 时显示“预览／编辑”按钮，并同步菜单勾选状态。
+        boolean mdEnabled = EditorStylePrefs.isMarkdownEnabled(this);
+        MenuItem previewItem = menu.findItem(R.id.menu_preview);
+        if (previewItem != null) {
+            previewItem.setVisible(mdEnabled);
+            previewItem.setTitle(mPreviewMode ? R.string.menu_edit_mode : R.string.menu_preview);
+        }
+        MenuItem markdownItem = menu.findItem(R.id.menu_markdown);
+        if (markdownItem != null) {
+            markdownItem.setChecked(mdEnabled);
+        }
         // 兼容旧版白纸/暖纸单选子菜单勾选状态。
         String paper = EditorStylePrefs.getPaperStyle(this);
         MenuItem warmItem = menu.findItem(R.id.paper_warm);
@@ -1185,6 +1472,16 @@ public class NoteEditor extends Activity {
     public boolean onOptionsItemSelected(MenuItem item) {
         // Handle all of the possible menu actions.
         int id = item.getItemId();
+        if (id == R.id.menu_preview) {
+            // 在 Markdown 编辑态与阅读渲染态之间切换。
+            setPreviewMode(!mPreviewMode);
+            return true;
+        }
+        if (id == R.id.menu_markdown) {
+            // 手动切换是否启用 Markdown 语法支持。
+            setMarkdownEnabled(!EditorStylePrefs.isMarkdownEnabled(this));
+            return true;
+        }
         if (id == R.id.menu_style) {
             // 打开底部样式面板，实时切换多种信纸与横线/格纹。
             showStyleSheet();

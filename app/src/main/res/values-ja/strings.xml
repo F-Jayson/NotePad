@@ -85,6 +85,11 @@
     <string name="spacing_normal">標準</string>
     <string name="spacing_relaxed">広め</string>
     <string name="editor_stats_format">%1$d 文字 · %2$d 行</string>
+    <string name="menu_markdown">Markdown 記法</string>
+    <string name="menu_preview">プレビュー</string>
+    <string name="menu_edit_mode">編集</string>
+    <string name="style_markdown_title">Markdown 記法を有効にする</string>
+    <string name="style_markdown_desc">リアルタイム装飾・書式バー・閲覧プレビューに対応</string>
     <string name="menu_delete">削除</string>
     <string name="menu_open">開く</string>
     <string name="menu_revert">変更を戻す</string>

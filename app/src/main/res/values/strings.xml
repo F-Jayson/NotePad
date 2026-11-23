@@ -112,6 +112,12 @@
     <string name="spacing_normal">舒适</string>
     <string name="spacing_relaxed">宽松</string>
     <string name="editor_stats_format">%1$d 字 · %2$d 行</string>
+    <!-- T14 可选 Markdown 语法开关、预览/编辑切换及样式说明。 -->
+    <string name="menu_markdown">Markdown 语法</string>
+    <string name="menu_preview">预览</string>
+    <string name="menu_edit_mode">编辑</string>
+    <string name="style_markdown_title">启用 Markdown 语法</string>
+    <string name="style_markdown_desc">开启后支持实时语法高亮、快捷格式条与阅读预览</string>
     <string name="menu_delete">删除</string>
     <string name="menu_open">打开</string>
     <string name="menu_revert">撤销修改</string>
