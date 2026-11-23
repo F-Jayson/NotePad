@@ -17,7 +17,7 @@ final class EditorStylePrefs {
     static final String KEY_FONT_SIZE_SP = "editor_font_size_sp";
     static final String KEY_INK_COLOR = "editor_ink_color";
     static final String KEY_LINE_SPACING = "editor_line_spacing";
-    // T14 手动控制是否启用 Markdown 语法（默认关闭，普通用户保持纯文本体验）。
+    // 旧的全局 Markdown 开关。编辑和列表已改为按笔记读取 markdown 列，此键不再影响界面。
     static final String KEY_MARKDOWN_ENABLED = "editor_markdown_enabled";
 
     // 六种信纸材质标识，默认沿用白纸并兼容旧版 warm_paper 键。

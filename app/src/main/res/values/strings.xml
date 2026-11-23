@@ -115,6 +115,8 @@
     <string name="editor_status_saved">已保存</string>
     <string name="editor_status_unsaved">未保存</string>
     <!-- T14 可选 Markdown 语法开关、预览/编辑切换及样式说明。 -->
+    <string name="insert_time">时间</string>
+    <string name="insert_task">待办</string>
     <string name="menu_markdown">Markdown 语法</string>
     <string name="menu_preview">预览</string>
     <string name="menu_edit_mode">编辑</string>

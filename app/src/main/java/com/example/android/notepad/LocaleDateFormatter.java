@@ -32,6 +32,20 @@ final class LocaleDateFormatter {
         return formatWithPattern(now.getTime(), pattern, safeLocale, now);
     }
 
+    /**
+     * 插入到正文里的绝对时间。中文和日文用 24 小时的年月日时刻，其他语言用该区域的日期和时刻。
+     */
+    static String formatInsertedTimestamp(Context context) {
+        Locale locale = ThemeHelper.resolveLocale(context);
+        Locale safeLocale = locale != null ? locale : Locale.getDefault();
+        Calendar now = Calendar.getInstance();
+        String lang = safeLocale.getLanguage();
+        String pattern = "zh".equals(lang) || "ja".equals(lang)
+                ? "yyyy-MM-dd HH:mm"
+                : DateFormat.getBestDateTimePattern(safeLocale, "yMMMdjm");
+        return formatWithPattern(now.getTime(), pattern, safeLocale, now);
+    }
+
     /** 使用当前 Activity 的语言资源格式化笔记修改时间。 */
     static String formatModified(Context context, long millis) {
         Locale locale = ThemeHelper.resolveLocale(context);

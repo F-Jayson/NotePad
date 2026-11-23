@@ -87,6 +87,8 @@
     <string name="editor_stats_format">%1$d 文字 · %2$d 行 · %3$s</string>
     <string name="editor_status_saved">保存済み</string>
     <string name="editor_status_unsaved">未保存</string>
+    <string name="insert_time">時刻</string>
+    <string name="insert_task">タスク</string>
     <string name="menu_markdown">Markdown 記法</string>
     <string name="menu_preview">プレビュー</string>
     <string name="menu_edit_mode">編集</string>

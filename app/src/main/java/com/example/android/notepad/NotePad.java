@@ -157,5 +157,8 @@ public final class NotePad {
 
         /** 卡片色点。空值或无法识别的值按薄荷绿显示。 */
         public static final String COLUMN_NAME_COLOR = "color";
+
+        /** 1 表示这条笔记使用 Markdown。 */
+        public static final String COLUMN_NAME_MARKDOWN = "markdown";
     }
 }

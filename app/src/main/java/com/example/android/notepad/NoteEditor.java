@@ -98,7 +98,8 @@ public class NoteEditor extends Activity {
             NotePad.Notes._ID,
             NotePad.Notes.COLUMN_NAME_TITLE,
             NotePad.Notes.COLUMN_NAME_NOTE,
-            NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE
+            NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE,
+            NotePad.Notes.COLUMN_NAME_MARKDOWN
     };
 
     // A label for the saved state of the activity
@@ -125,6 +126,9 @@ public class NoteEditor extends Activity {
     private View mPreviewScroll;
     private TextView mPreviewText;
     private View mMarkdownToolbarScroll;
+    private View mInsertToolbarScroll;
+    // 当前笔记是否启用 Markdown，存在笔记自己的列里，不再读全局偏好。
+    private boolean mNoteMarkdown;
     private boolean mPreviewMode;
     private boolean mHandlingAutoContinue;
     private int mPendingNewlineIndex = -1;
@@ -508,11 +512,13 @@ public class NoteEditor extends Activity {
         mPreviewScroll = findViewById(R.id.markdown_preview_scroll);
         mPreviewText = findViewById(R.id.markdown_preview);
         mMarkdownToolbarScroll = findViewById(R.id.markdown_toolbar_scroll);
+        mInsertToolbarScroll = findViewById(R.id.insert_toolbar_scroll);
         if (mPreviewText != null) {
             // 使阅读态中的待办复选框与链接可点击。
             mPreviewText.setMovementMethod(LinkMovementMethod.getInstance());
         }
         setupMarkdownToolbar();
+        setupInsertToolbar();
         // 实时为正文第一行施加标题排版；开启 Markdown 时附带轻高亮与列表回车续行。
         mText.addTextChangedListener(new TextWatcher() {
             @Override
@@ -523,7 +529,7 @@ public class NoteEditor extends Activity {
             public void onTextChanged(CharSequence s, int start, int before, int count) {
                 if (!mHandlingAutoContinue && count == 1 && start >= 0 && start < s.length()
                         && s.charAt(start) == '\n'
-                        && EditorStylePrefs.isMarkdownEnabled(NoteEditor.this)) {
+                        && mNoteMarkdown) {
                     mPendingNewlineIndex = start;
                 }
             }
@@ -591,6 +597,7 @@ public class NoteEditor extends Activity {
              * record.
              */
             if (mCursor.moveToFirst()) {
+                mNoteMarkdown = getSavedMarkdown() == 1;
                 String savedTitle = getSavedNoteTitle();
                 String savedNote = getSavedNoteText();
                 String editorText;
@@ -620,6 +627,7 @@ public class NoteEditor extends Activity {
                 mLoadedEditorText = editorText;
                 mText.setTextKeepState(editorText);
                 applyFirstLineTitleStyle(mText.getText());
+                syncMarkdownModeViews();
 
                 // 记录首次进入编辑页时的原始标题与正文，供撤销修改完整恢复。
                 if (mOriginalContent == null) {
@@ -852,7 +860,7 @@ public class NoteEditor extends Activity {
         if (editable == null) {
             return;
         }
-        if (EditorStylePrefs.isMarkdownEnabled(this)) {
+        if (mNoteMarkdown) {
             int ink = mText.getCurrentTextColor();
             int accent = getResources().getColor(R.color.np_accent);
             MarkdownStyler.apply(editable, ink, accent);
@@ -935,11 +943,13 @@ public class NoteEditor extends Activity {
                 { ">", "prefix", "> " },
                 { "•", "prefix", "- " },
                 { "☐", "prefix", "- [ ] " },
-                { "—", "divider", "\n---\n" }
+                { "—", "divider", "\n---\n" },
+                { "", "time", "" }
         };
         for (final String[] action : actions) {
             TextView btn = new TextView(this);
-            btn.setText(action[0]);
+            btn.setText("time".equals(action[1])
+                    ? getString(R.string.insert_time) : action[0]);
             btn.setTextSize(13f);
             btn.setTypeface(Typeface.DEFAULT_BOLD);
             btn.setGravity(Gravity.CENTER);
@@ -955,9 +965,49 @@ public class NoteEditor extends Activity {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.setMarginEnd(Math.round(6 * density));
             btn.setLayoutParams(lp);
-            btn.setOnClickListener(v -> applyMarkdownToolbarAction(action[1], action[2]));
+            btn.setOnClickListener(v -> {
+                if ("time".equals(action[1])) {
+                    insertTimestamp();
+                } else {
+                    applyMarkdownToolbarAction(action[1], action[2]);
+                }
+            });
             bar.addView(btn);
         }
+    }
+
+    /** 未打开 Markdown 时的短工具：当前时间和一行待办。 */
+    private void setupInsertToolbar() {
+        LinearLayout bar = findViewById(R.id.insert_toolbar);
+        if (bar == null) {
+            return;
+        }
+        bar.removeAllViews();
+        addInsertChip(bar, getString(R.string.insert_time), this::insertTimestamp);
+        addInsertChip(bar, getString(R.string.insert_task), this::insertTaskLine);
+    }
+
+    private void addInsertChip(LinearLayout bar, String label, Runnable action) {
+        float density = getResources().getDisplayMetrics().density;
+        TextView btn = new TextView(this);
+        btn.setText(label);
+        btn.setTextSize(13f);
+        btn.setTypeface(Typeface.DEFAULT_BOLD);
+        btn.setGravity(Gravity.CENTER);
+        btn.setTextColor(getResources().getColor(R.color.np_text_primary));
+        btn.setMinWidth(Math.round(52 * density));
+        btn.setPadding(Math.round(12 * density), Math.round(6 * density),
+                Math.round(12 * density), Math.round(6 * density));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(10 * density);
+        bg.setColor(getResources().getColor(R.color.np_chip));
+        btn.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMarginEnd(Math.round(8 * density));
+        btn.setLayoutParams(lp);
+        btn.setOnClickListener(v -> action.run());
+        bar.addView(btn);
     }
 
     private void applyMarkdownToolbarAction(String kind, String token) {
@@ -1001,19 +1051,41 @@ public class NoteEditor extends Activity {
         }
     }
 
-    /** 切换是否启用 Markdown 语法（由用户手动控制），关闭时立即退回纯文本编辑态。 */
+    /** 把 Markdown 开关写到当前笔记，不改标题、正文和修改时间。 */
     void setMarkdownEnabled(boolean enabled) {
-        EditorStylePrefs.setMarkdownEnabled(this, enabled);
+        mNoteMarkdown = enabled;
+        if (mCursor != null && !mCursor.isClosed() && mUri != null && mCursor.moveToFirst()
+                && getSavedMarkdown() != (enabled ? 1 : 0)) {
+            ContentValues values = new ContentValues();
+            values.put(NotePad.Notes.COLUMN_NAME_MARKDOWN, enabled ? 1 : 0);
+            getContentResolver().update(mUri, values, null, null);
+            mCursor.requery();
+        }
         if (!enabled && mPreviewMode) {
             mPreviewMode = false;
         }
         applyEditorStyle();
+        syncMarkdownModeViews();
         invalidateOptionsMenu();
+    }
+
+    /** 在光标处插入当前时间。光标在第一行时先换到正文。 */
+    void insertTimestamp() {
+        insertPrefixedToken(LocaleDateFormatter.formatInsertedTimestamp(this));
+    }
+
+    /** 插入一行未完成待办。字符总是写进正文，高亮只在该笔记打开 Markdown 时出现。 */
+    void insertTaskLine() {
+        insertPrefixedToken("- [ ] ");
+    }
+
+    private void insertPrefixedToken(String token) {
+        applyMarkdownToolbarAction("prefix", token);
     }
 
     /** 在 Markdown 编辑态与阅读预览态之间切换。 */
     void setPreviewMode(boolean preview) {
-        if (preview && !EditorStylePrefs.isMarkdownEnabled(this)) {
+        if (preview && !mNoteMarkdown) {
             preview = false;
         }
         mPreviewMode = preview;
@@ -1033,7 +1105,7 @@ public class NoteEditor extends Activity {
     }
 
     private void syncMarkdownModeViews() {
-        boolean mdEnabled = EditorStylePrefs.isMarkdownEnabled(this);
+        boolean mdEnabled = mNoteMarkdown;
         boolean showPreview = mdEnabled && mPreviewMode;
         if (mText != null) {
             mText.setVisibility(showPreview ? View.GONE : View.VISIBLE);
@@ -1043,6 +1115,11 @@ public class NoteEditor extends Activity {
         }
         if (mMarkdownToolbarScroll != null) {
             mMarkdownToolbarScroll.setVisibility(mdEnabled && !showPreview ? View.VISIBLE : View.GONE);
+        }
+        // 没开 Markdown 时只留时间和待办；打开后用上面那条完整格式条。
+        if (mInsertToolbarScroll != null) {
+            mInsertToolbarScroll.setVisibility(!mdEnabled && !showPreview
+                    ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -1124,7 +1201,7 @@ public class NoteEditor extends Activity {
         }
         applyMarkdownHighlightIfEnabled(mText.getText());
         syncMarkdownModeViews();
-        if (mPreviewMode && EditorStylePrefs.isMarkdownEnabled(this)) {
+        if (mPreviewMode && mNoteMarkdown) {
             renderMarkdownPreview();
         }
         updateStatsBar(mText.getText());
@@ -1163,7 +1240,7 @@ public class NoteEditor extends Activity {
         final LinearLayout spacingRow = content.findViewById(R.id.style_spacing_row);
 
         if (markdownSwitch != null) {
-            markdownSwitch.setChecked(EditorStylePrefs.isMarkdownEnabled(this));
+            markdownSwitch.setChecked(mNoteMarkdown);
             markdownSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> setMarkdownEnabled(isChecked));
         }
 
@@ -1455,7 +1532,7 @@ public class NoteEditor extends Activity {
     @Override
     public boolean onPrepareOptionsMenu(Menu menu) {
         // 仅当用户手动开启 Markdown 时显示“预览／编辑”按钮，并同步菜单勾选状态。
-        boolean mdEnabled = EditorStylePrefs.isMarkdownEnabled(this);
+        boolean mdEnabled = mNoteMarkdown;
         MenuItem previewItem = menu.findItem(R.id.menu_preview);
         if (previewItem != null) {
             previewItem.setVisible(mdEnabled);
@@ -1506,7 +1583,7 @@ public class NoteEditor extends Activity {
         }
         if (id == R.id.menu_markdown) {
             // 手动切换是否启用 Markdown 语法支持。
-            setMarkdownEnabled(!EditorStylePrefs.isMarkdownEnabled(this));
+            setMarkdownEnabled(!mNoteMarkdown);
             return true;
         }
         if (id == R.id.menu_style) {
@@ -1616,6 +1693,15 @@ public class NoteEditor extends Activity {
         int column = mCursor.getColumnIndexOrThrow(NotePad.Notes.COLUMN_NAME_TITLE);
         String title = mCursor.getString(column);
         return title == null ? "" : title;
+    }
+
+    // 当前笔记的 Markdown 列。非 1 都视为关闭。
+    private int getSavedMarkdown() {
+        int column = mCursor.getColumnIndex(NotePad.Notes.COLUMN_NAME_MARKDOWN);
+        if (column < 0 || mCursor.isNull(column)) {
+            return 0;
+        }
+        return mCursor.getInt(column) == 1 ? 1 : 0;
     }
 
     // 读取打开时要记住的修改时间。列缺失或为空时返回 -1，撤销时不覆盖时间。

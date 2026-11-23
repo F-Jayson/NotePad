@@ -102,6 +102,7 @@ public class NotesList extends ListActivity {
             NotePad.Notes.COLUMN_NAME_NOTE, // T04 追加正文列，用于卡片中的正文摘要。
             NotePad.Notes.COLUMN_NAME_PINNED,
             NotePad.Notes.COLUMN_NAME_COLOR,
+            NotePad.Notes.COLUMN_NAME_MARKDOWN,
     };
 
     /** 行 ID 所在列，用于给卡片分配点缀色。 */
@@ -115,6 +116,7 @@ public class NotesList extends ListActivity {
 
     private static final int COLUMN_INDEX_PINNED = 4;
     private static final int COLUMN_INDEX_COLOR = 5;
+    private static final int COLUMN_INDEX_MARKDOWN = 6;
 
     /** 用户可选的卡片色点，顺序与颜色资源一一对应。 */
     static final String[] NOTE_COLOR_KEYS = {
@@ -273,7 +275,7 @@ public class NotesList extends ListActivity {
                 return true;
             } else if (viewId == R.id.note_preview) {
                 String preview = buildPreview(row.getString(COLUMN_INDEX_TITLE),
-                        row.getString(columnIndex));
+                        row.getString(columnIndex), row.getInt(COLUMN_INDEX_MARKDOWN) == 1);
                 // 正文为空或与标题完全重复时隐藏摘要行，卡片随之变矮。
                 view.setVisibility(preview.isEmpty() ? View.GONE : View.VISIBLE);
                 ((TextView) view).setText(highlight(preview));
@@ -660,16 +662,14 @@ public class NotesList extends ListActivity {
      * 生成卡片中的正文摘要：折叠空白，去掉与标题重复的开头；
      * 搜索时若命中位置靠后，从命中处之前几个字开始截取，保证关键词出现在摘要中。
      */
-    private String buildPreview(String title, String note) {
+    private String buildPreview(String title, String note, boolean markdown) {
         if (note == null) {
             return "";
         }
         String text = note.length() > PREVIEW_SOURCE_LIMIT
                 ? note.substring(0, PREVIEW_SOURCE_LIMIT) : note;
-        // 用户开启 Markdown 时，列表卡片摘要自动剥离常见标记符号以保持阅读整洁。
-        if (EditorStylePrefs.isMarkdownEnabled(this)) {
-            text = MarkdownRenderer.stripSyntaxForPreview(text);
-        }
+        // 只有这条笔记自己打开了 Markdown，摘要才去掉语法标记。
+        text = previewSource(text, markdown);
         text = WHITESPACE.matcher(text).replaceAll(" ").trim();
         String plainTitle = title == null ? "" : WHITESPACE.matcher(title).replaceAll(" ").trim();
         if (!plainTitle.isEmpty() && text.startsWith(plainTitle)) {
@@ -683,6 +683,17 @@ public class NotesList extends ListActivity {
             }
         }
         return text;
+    }
+
+    /** 列表摘要用的正文。markdown 为真时去掉常见标记，否则原样保留。 */
+    static String previewSource(String text, boolean markdown) {
+        if (text == null) {
+            return "";
+        }
+        if (!markdown) {
+            return text;
+        }
+        return MarkdownRenderer.stripSyntaxForPreview(text);
     }
 
     /** 在文本中高亮所有与搜索词相同（不区分大小写）的片段。 */

@@ -44,12 +44,12 @@ public class MarkdownModeTest extends ActivityInstrumentationTestCase2<NoteEdito
 
     /** 关闭 Markdown 时保持纯文本无语法高亮与格式栏；开启后启用高亮、格式栏与预览，且不改动时间戳。 */
     public void testMarkdownToggleOffVsOn() throws Throwable {
-        EditorStylePrefs.setMarkdownEnabled(targetContext, false);
         long originalTime = 1730002000000L;
         String body = "## 今日计划\n包含 **加粗**、`代码` 和 ~~删除~~\n> 一句摘录\n- [ ] 待办事项";
         ContentValues values = new ContentValues();
         values.put(NotePad.Notes.COLUMN_NAME_TITLE, "Markdown 开关测试");
         values.put(NotePad.Notes.COLUMN_NAME_NOTE, body);
+        values.put(NotePad.Notes.COLUMN_NAME_MARKDOWN, 0);
         values.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, originalTime);
         testNote = targetContext.getContentResolver().insert(NotePad.Notes.CONTENT_URI, values);
         setActivityIntent(new Intent(Intent.ACTION_EDIT, testNote));
@@ -57,6 +57,7 @@ public class MarkdownModeTest extends ActivityInstrumentationTestCase2<NoteEdito
         NoteEditor activity = getActivity();
         EditText editor = activity.findViewById(R.id.note);
         View toolbar = activity.findViewById(R.id.markdown_toolbar_scroll);
+        View insertBar = activity.findViewById(R.id.insert_toolbar_scroll);
         View previewScroll = activity.findViewById(R.id.markdown_preview_scroll);
         TextView previewText = activity.findViewById(R.id.markdown_preview);
 
@@ -65,6 +66,7 @@ public class MarkdownModeTest extends ActivityInstrumentationTestCase2<NoteEdito
             Editable text = editor.getText();
             assertEquals(0, text.getSpans(0, text.length(), MarkdownStyler.MdSpan.class).length);
             assertEquals(View.GONE, toolbar.getVisibility());
+            assertEquals(View.VISIBLE, insertBar.getVisibility());
             activity.setPreviewMode(true);
             assertFalse(activity.isPreviewMode());
             assertEquals(View.GONE, previewScroll.getVisibility());
@@ -73,6 +75,18 @@ public class MarkdownModeTest extends ActivityInstrumentationTestCase2<NoteEdito
             activity.setMarkdownEnabled(true);
             assertTrue(text.getSpans(0, text.length(), MarkdownStyler.MdSpan.class).length > 0);
             assertEquals(View.VISIBLE, toolbar.getVisibility());
+            assertEquals(View.GONE, insertBar.getVisibility());
+            try (android.database.Cursor onCursor = targetContext.getContentResolver().query(
+                    testNote,
+                    new String[] {
+                            NotePad.Notes.COLUMN_NAME_MARKDOWN,
+                            NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE
+                    },
+                    null, null, null)) {
+                assertTrue(onCursor.moveToFirst());
+                assertEquals(1, onCursor.getInt(0));
+                assertEquals(originalTime, onCursor.getLong(1));
+            }
 
             // 切至阅读预览态：隐藏原始符号并渲染复选框。
             activity.setPreviewMode(true);
@@ -88,6 +102,7 @@ public class MarkdownModeTest extends ActivityInstrumentationTestCase2<NoteEdito
             assertFalse(activity.isPreviewMode());
             assertEquals(View.VISIBLE, editor.getVisibility());
             assertEquals(View.GONE, toolbar.getVisibility());
+            assertEquals(View.VISIBLE, insertBar.getVisibility());
             assertEquals(0, text.getSpans(0, text.length(), MarkdownStyler.MdSpan.class).length);
         });
 
@@ -101,13 +116,67 @@ public class MarkdownModeTest extends ActivityInstrumentationTestCase2<NoteEdito
         }
     }
 
+    public void testPlainPreviewKeepsMarkers() {
+        assertTrue(NotesList.previewSource("**粗**", false).contains("**"));
+        assertFalse(NotesList.previewSource("**粗**", true).contains("**"));
+    }
+
+    /** 未打开 Markdown 时也能插入时间和待办，保存后正文含这些字符。 */
+    public void testInsertTimeAndTaskWithoutMarkdown() throws Throwable {
+        long originalTime = 1730002200000L;
+        ContentValues values = new ContentValues();
+        values.put(NotePad.Notes.COLUMN_NAME_TITLE, "插入测试");
+        values.put(NotePad.Notes.COLUMN_NAME_NOTE, "正文");
+        values.put(NotePad.Notes.COLUMN_NAME_MARKDOWN, 0);
+        values.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, originalTime);
+        testNote = targetContext.getContentResolver().insert(NotePad.Notes.CONTENT_URI, values);
+        setActivityIntent(new Intent(Intent.ACTION_EDIT, testNote));
+
+        NoteEditor activity = getActivity();
+        EditText editor = activity.findViewById(R.id.note);
+        String stamp = LocaleDateFormatter.formatInsertedTimestamp(activity);
+        runTestOnUiThread(() -> {
+            activity.insertTimestamp();
+            activity.insertTaskLine();
+            String text = editor.getText().toString();
+            assertTrue(text.startsWith("插入测试\n"));
+            assertTrue(text.contains(stamp));
+            assertTrue(text.contains("- [ ] "));
+            assertEquals(0, editor.getText().getSpans(
+                    0, text.length(), MarkdownStyler.MdSpan.class).length);
+            assertTrue(activity.getWindow().performPanelIdentifierAction(
+                    Window.FEATURE_OPTIONS_PANEL, R.id.menu_save, 0));
+        });
+        getInstrumentation().waitForIdleSync();
+        long deadline = System.currentTimeMillis() + 3000L;
+        while (!activity.isDestroyed() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(50L);
+            getInstrumentation().waitForIdleSync();
+        }
+
+        try (android.database.Cursor cursor = targetContext.getContentResolver().query(
+                testNote,
+                new String[] {
+                        NotePad.Notes.COLUMN_NAME_NOTE,
+                        NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE,
+                        NotePad.Notes.COLUMN_NAME_MARKDOWN
+                },
+                null, null, null)) {
+            assertTrue(cursor.moveToFirst());
+            assertTrue(cursor.getString(0).contains("- [ ] "));
+            assertTrue(cursor.getString(0).contains(stamp));
+            assertTrue(cursor.getLong(1) > originalTime);
+            assertEquals(0, cursor.getInt(2));
+        }
+    }
+
     /** 阅读态点击待办项应回写源文本（- [ ] -> - [x]），保存后持久化到数据库。 */
     public void testPreviewTaskToggleWritesBackSourceText() throws Throwable {
-        EditorStylePrefs.setMarkdownEnabled(targetContext, true);
         long originalTime = 1730002100000L;
         ContentValues values = new ContentValues();
         values.put(NotePad.Notes.COLUMN_NAME_TITLE, "待办清单");
         values.put(NotePad.Notes.COLUMN_NAME_NOTE, "- [ ] 准备演示样本\n- [x] 已完成项");
+        values.put(NotePad.Notes.COLUMN_NAME_MARKDOWN, 1);
         values.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, originalTime);
         testNote = targetContext.getContentResolver().insert(NotePad.Notes.CONTENT_URI, values);
         setActivityIntent(new Intent(Intent.ACTION_EDIT, testNote));
