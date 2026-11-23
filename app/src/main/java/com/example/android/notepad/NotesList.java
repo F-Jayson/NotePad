@@ -243,7 +243,12 @@ public class NotesList extends ListActivity {
             int viewId = view.getId();
             if (viewId == android.R.id.text1) {
                 String title = row.getString(columnIndex);
-                ((TextView) view).setText(highlight(title == null ? "" : title));
+                // 正文第一行标题留空时显示“无标题”占位，且不参与搜索词高亮。
+                if (title == null || title.trim().isEmpty()) {
+                    ((TextView) view).setText(R.string.note_untitled);
+                } else {
+                    ((TextView) view).setText(highlight(title));
+                }
                 return true;
             } else if (viewId == R.id.note_preview) {
                 String preview = buildPreview(row.getString(COLUMN_INDEX_TITLE),
@@ -894,8 +899,10 @@ public class NotesList extends ListActivity {
         MenuInflater inflater = getMenuInflater();
         inflater.inflate(R.menu.list_context_menu, menu);
 
-        // Sets the menu header to be the title of the selected note.
-        menu.setHeaderTitle(cursor.getString(COLUMN_INDEX_TITLE));
+        // 标题留空时使用“无标题”作为上下文菜单头，避免弹窗标题空白。
+        String headerTitle = cursor.getString(COLUMN_INDEX_TITLE);
+        menu.setHeaderTitle(headerTitle == null || headerTitle.trim().isEmpty()
+                ? getString(R.string.note_untitled) : headerTitle);
 
         // Append to the
         // menu items for any other activities that can do stuff with it
