@@ -55,8 +55,15 @@
     <string name="action_theme_light">切换到浅色模式</string>
     <string name="action_more">更多操作</string>
     <string name="menu_follow_system">外观跟随系统</string>
+    <!-- T11 应用内语言切换入口与选项文案。 -->
+    <string name="menu_language">语言 / Language</string>
+    <string name="language_dialog_title">选择语言</string>
+    <string name="language_follow_system">跟随系统</string>
+    <string name="language_zh" translatable="false">简体中文</string>
+    <string name="language_en" translatable="false">English</string>
+    <string name="language_ja" translatable="false">日本語</string>
 
-    <!-- 列表中的修改时间，今天和昨天用相对说法，其余显示完整日期，均带时分。 -->
+    <!-- 列表中的修改时间，今天和昨天使用相对说法并随当前语言联动日期时间格式。 -->
     <string name="time_today">今天 %1$s</string>
     <string name="time_yesterday">昨天 %1$s</string>
     <string name="time_this_year">%1$d月%2$d日 %3$s</string>

@@ -17,4 +17,7 @@
     <item android:id="@+id/menu_follow_system"
           android:title="@string/menu_follow_system"
           android:checkable="true" />
+    <!-- T11 应用内语言切换入口，同步更新界面文案与日期时间显示格式。 -->
+    <item android:id="@+id/menu_language"
+          android:title="@string/menu_language" />
 </menu>

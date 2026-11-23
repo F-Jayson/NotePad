@@ -22,6 +22,7 @@ import java.util.Calendar;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
+import android.app.AlertDialog;
 import android.app.ListActivity;
 import android.content.ClipboardManager;
 import android.content.ClipData;
@@ -315,12 +316,10 @@ public class NotesList extends ListActivity {
         listBaseBottom = listView.getPaddingBottom();
         fabBaseMargin = ((ViewGroup.MarginLayoutParams) fab.getLayoutParams()).bottomMargin;
 
-        // 顶部日期使用固定的中文格式，不随系统语言变化。
-        Calendar now = Calendar.getInstance();
-        String[] weekdays = getResources().getStringArray(R.array.weekdays);
-        ((TextView) findViewById(R.id.header_date)).setText(getString(R.string.header_date,
-                now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH),
-                weekdays[now.get(Calendar.DAY_OF_WEEK) - 1]));
+        // 顶部封面日期按当前应用语言动态格式化，切换语言后同步更新。
+        ((TextView) findViewById(R.id.header_date)).setText(
+                LocaleDateFormatter.formatHeaderDate(
+                        Calendar.getInstance(), ThemeHelper.resolveLocale(this)));
 
         // 内容延伸到系统栏下方后，按状态栏、导航栏和输入法的实际高度补足留白。
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
@@ -465,6 +464,42 @@ public class NotesList extends ListActivity {
         ThemeHelper.captureForReveal(this, location[0] + anchor.getWidth() / 2f,
                 location[1] + anchor.getHeight() / 2f);
         recreate();
+    }
+
+    /** 展示语言单选对话框，选中不同语言时保存偏好并重建当前 Activity。 */
+    private void showLanguageDialog() {
+        final String[] codes = {
+                ThemeHelper.LANG_SYSTEM,
+                ThemeHelper.LANG_ZH,
+                ThemeHelper.LANG_EN,
+                ThemeHelper.LANG_JA
+        };
+        final CharSequence[] labels = {
+                getString(R.string.language_follow_system),
+                getString(R.string.language_zh),
+                getString(R.string.language_en),
+                getString(R.string.language_ja)
+        };
+        String current = ThemeHelper.getLanguage(this);
+        int checked = 0;
+        for (int i = 0; i < codes.length; i++) {
+            if (codes[i].equals(current)) {
+                checked = i;
+                break;
+            }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.language_dialog_title)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    String chosen = codes[which];
+                    if (!chosen.equals(ThemeHelper.getLanguage(this))) {
+                        ThemeHelper.setLanguage(this, chosen);
+                        recreate();
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     /** 顶部“更多”按钮：以弹出菜单展示原有的列表选项菜单。 */
@@ -658,26 +693,10 @@ public class NotesList extends ListActivity {
     }
 
     /**
-     * 修改时间：今天、昨天用相对说法，今年省略年份，更早的显示完整日期，均附 24 小时制时分。
+     * 修改时间：按当前生效语言动态输出“今天／昨天／当年／跨年”日期与时间格式。
      */
     private String formatModified(long millis) {
-        Calendar now = Calendar.getInstance();
-        Calendar time = Calendar.getInstance();
-        time.setTimeInMillis(millis);
-        String clock = String.format(Locale.ROOT, "%02d:%02d",
-                time.get(Calendar.HOUR_OF_DAY), time.get(Calendar.MINUTE));
-        int month = time.get(Calendar.MONTH) + 1;
-        int day = time.get(Calendar.DAY_OF_MONTH);
-        if (time.get(Calendar.YEAR) == now.get(Calendar.YEAR)) {
-            int dayDiff = now.get(Calendar.DAY_OF_YEAR) - time.get(Calendar.DAY_OF_YEAR);
-            if (dayDiff == 0) {
-                return getString(R.string.time_today, clock);
-            } else if (dayDiff == 1) {
-                return getString(R.string.time_yesterday, clock);
-            }
-            return getString(R.string.time_this_year, month, day, clock);
-        }
-        return getString(R.string.time_full, time.get(Calendar.YEAR), month, day, clock);
+        return LocaleDateFormatter.formatModified(this, millis);
     }
 
     /**
@@ -838,6 +857,10 @@ public class NotesList extends ListActivity {
             if (follow && ThemeHelper.isSystemNight(this) != nightNow) {
                 switchThemeFrom(moreButton);
             }
+            return true;
+        } else if (item.getItemId() == R.id.menu_language) {
+            // 弹出应用内语言选择对话框，切换后立即重建列表以刷新文案与日期时间格式。
+            showLanguageDialog();
             return true;
         } else if (item.getItemId() == R.id.menu_paste) {
             /*

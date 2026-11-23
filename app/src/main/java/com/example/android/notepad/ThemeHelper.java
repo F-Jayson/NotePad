@@ -17,12 +17,15 @@ import android.graphics.Color;
 import android.graphics.Path;
 import android.graphics.Region;
 import android.os.Build;
+import android.os.LocaleList;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
+
+import java.util.Locale;
 
 /**
  * 管理应用内的深浅色外观。
@@ -38,9 +41,15 @@ final class ThemeHelper {
     private static final String KEY_MODE = "theme_mode";
     // 纸张样式独立于昼夜模式，切换主题时沿用同一种纸张。
     private static final String KEY_WARM_PAPER = "warm_paper";
+    // 应用内语言偏好，独立于系统语言设置。
+    private static final String KEY_LANGUAGE = "app_language";
     static final int MODE_SYSTEM = 0;
     static final int MODE_LIGHT = 1;
     static final int MODE_DARK = 2;
+    static final String LANG_SYSTEM = "system";
+    static final String LANG_ZH = "zh";
+    static final String LANG_EN = "en";
+    static final String LANG_JA = "ja";
 
     // 切换外观前截下的旧界面及揭示动画圆心，供重建后的 Activity 播放过渡动画。
     private static Bitmap sRevealBitmap;
@@ -68,23 +77,85 @@ final class ThemeHelper {
         prefs(context).edit().putBoolean(KEY_WARM_PAPER, warm).apply();
     }
 
+    /** 读取当前语言设置，默认跟随系统。 */
+    static String getLanguage(Context context) {
+        return prefs(context).getString(KEY_LANGUAGE, LANG_SYSTEM);
+    }
+
+    /** 保存用户选择的语言编码（system / zh / en / ja）。 */
+    static void setLanguage(Context context, String language) {
+        String normalized = language == null ? LANG_SYSTEM : language;
+        prefs(context).edit().putString(KEY_LANGUAGE, normalized).apply();
+    }
+
+    /** 根据语言编码返回对应 Locale；跟随系统时返回当前资源配置中的首选 Locale。 */
+    @SuppressWarnings("deprecation")
+    static Locale resolveLocale(Context context) {
+        String code = getLanguage(context);
+        Locale explicit = localeForCode(code);
+        if (explicit != null) {
+            return explicit;
+        }
+        Configuration config = context.getResources().getConfiguration();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !config.getLocales().isEmpty()) {
+            return config.getLocales().get(0);
+        }
+        return config.locale != null ? config.locale : Locale.getDefault();
+    }
+
+    static Locale localeForCode(String code) {
+        if (LANG_ZH.equals(code)) {
+            return Locale.SIMPLIFIED_CHINESE;
+        } else if (LANG_EN.equals(code)) {
+            return Locale.US;
+        } else if (LANG_JA.equals(code)) {
+            return Locale.JAPAN;
+        }
+        return null;
+    }
+
     /**
-     * 在 Activity.attachBaseContext 中调用。选择“跟随系统”时不做覆盖；
-     * 固定深浅色时只覆盖 uiMode，其余配置保持未定义，以免覆盖系统字号等设置。
+     * 在 Activity.attachBaseContext 中调用。将深浅色 uiMode 与应用内语言 Locale 合并到同一次
+     * Configuration 覆盖中，避免多次调用冲突并保持 fontScale 不覆盖系统字号。
      */
+    @SuppressWarnings("deprecation")
     static void applyNightMode(Activity activity, Context base) {
         int mode = getMode(base);
-        if (mode == MODE_SYSTEM) {
+        String language = getLanguage(base);
+        Locale targetLocale = localeForCode(language);
+
+        // 当跟随系统且系统首选语言为中文时，单列中文 Locale 防止多语言列表意外命中 values-en。
+        if (targetLocale == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            Configuration baseConfig = base.getResources().getConfiguration();
+            if (!baseConfig.getLocales().isEmpty()) {
+                Locale primary = baseConfig.getLocales().get(0);
+                if ("zh".equals(primary.getLanguage())) {
+                    targetLocale = primary;
+                }
+            }
+        }
+
+        if (mode == MODE_SYSTEM && targetLocale == null) {
             return;
         }
         Configuration override = new Configuration();
         // API 25 及以下 new Configuration() 会把字号设为 1.0，置 0 表示不覆盖系统字号。
         override.fontScale = 0f;
-        int type = base.getResources().getConfiguration().uiMode
-                & Configuration.UI_MODE_TYPE_MASK;
-        int night = mode == MODE_DARK
-                ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO;
-        override.uiMode = type | night;
+        if (mode != MODE_SYSTEM) {
+            int type = base.getResources().getConfiguration().uiMode
+                    & Configuration.UI_MODE_TYPE_MASK;
+            int night = mode == MODE_DARK
+                    ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO;
+            override.uiMode = type | night;
+        }
+        if (targetLocale != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                override.setLocales(new LocaleList(targetLocale));
+            } else {
+                override.setLocale(targetLocale);
+            }
+            override.setLayoutDirection(targetLocale);
+        }
         activity.applyOverrideConfiguration(override);
     }
 
