@@ -53,6 +53,7 @@ import android.text.style.StyleSpan;
 import android.text.style.TypefaceSpan;
 import android.util.AttributeSet;
 import android.util.Log;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuInflater;
@@ -64,6 +65,7 @@ import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
 /**
@@ -108,10 +110,15 @@ public class NoteEditor extends Activity {
     private Uri mUri;
     private Cursor mCursor;
     private LinedEditText mText;
+    private TextView mStatsView;
     private String mOriginalTitle;
     private String mOriginalContent;
     // 记录最近一次载入或保存后的完整输入框文本，用于准确判断用户是否做了改动。
     private String mLoadedEditorText;
+    // 记录已应用的字体、字号和行距，仅在参数真实变化时触发排版重算，避免切纸张抖动滚动位置。
+    private String mAppliedFont;
+    private int mAppliedSizeSp = -1;
+    private String mAppliedSpacing;
 
     // 复用同一组标题样式 span，仅在第一行范围变化时调整边界，不干扰正文编辑与输入法组合态。
     private final RelativeSizeSpan mTitleSizeSpan = new RelativeSizeSpan(TITLE_TEXT_SIZE_RATIO);
@@ -476,7 +483,8 @@ public class NoteEditor extends Activity {
 
         // Gets a handle to the EditText in the the layout.
         mText = findViewById(R.id.note);
-        // 实时为正文第一行施加标题排版，换行后的正文保持常规字号。
+        mStatsView = findViewById(R.id.editor_stats);
+        // 实时为正文第一行施加标题排版，并刷新底部轻量字数与行数统计。
         mText.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -489,6 +497,7 @@ public class NoteEditor extends Activity {
             @Override
             public void afterTextChanged(Editable s) {
                 applyFirstLineTitleStyle(s);
+                updateStatsBar(s);
             }
         });
         // 顶栏保留返回、品牌和菜单，标题直接在正文第一行编辑。
@@ -729,7 +738,35 @@ public class NoteEditor extends Activity {
         }
         applySpanIfNeeded(editable, mTitleSizeSpan, titleEnd);
         applySpanIfNeeded(editable, mTitleStyleSpan, titleEnd);
-        applySpanIfNeeded(editable, mTitleTypefaceSpan, titleEnd);
+        // 仅在默认无衬线或衬线字体下保留衬线标题，选择等宽/细体时让首行标题跟随统一字体族。
+        String font = EditorStylePrefs.getFontFamily(this);
+        if (EditorStylePrefs.FONT_SANS.equals(font) || EditorStylePrefs.FONT_SERIF.equals(font)) {
+            applySpanIfNeeded(editable, mTitleTypefaceSpan, titleEnd);
+        } else {
+            editable.removeSpan(mTitleTypefaceSpan);
+        }
+    }
+
+    // 刷新纸面底部轻量字数（不含换行符）与行数统计，纯界面展示不触碰数据库。
+    private void updateStatsBar(CharSequence text) {
+        if (mStatsView == null) {
+            return;
+        }
+        if (text == null || text.length() == 0) {
+            mStatsView.setText(getString(R.string.editor_stats_format, 0, 0));
+            return;
+        }
+        int chars = 0;
+        int lines = 1;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\n') {
+                lines++;
+            } else {
+                chars++;
+            }
+        }
+        mStatsView.setText(getString(R.string.editor_stats_format, chars, lines));
     }
 
     private void applySpanIfNeeded(Editable editable, Object span, int end) {
@@ -747,28 +784,56 @@ public class NoteEditor extends Activity {
         }
     }
 
-    // 更新纸面材质、墨色、书签与横线/格纹样式，输入框继续保留原有的选区、草稿和滚动状态。
+    // 更新纸面材质、横线/格纹、字体、字号、墨色与行距，保留原有草稿、选区和滚动状态。
     void applyEditorStyle() {
         Resources res = getResources();
         String paper = EditorStylePrefs.getPaperStyle(this);
         String rule = EditorStylePrefs.getRuleStyle(this);
-        int ink = res.getColor(EditorStylePrefs.paperInkRes(paper));
+        String font = EditorStylePrefs.getFontFamily(this);
+        int sizeSp = EditorStylePrefs.getFontSizeSp(this);
+        String inkKey = EditorStylePrefs.getInkColor(this);
+        String spacing = EditorStylePrefs.getLineSpacing(this);
+
+        int ink = res.getColor(EditorStylePrefs.resolvedInkColorRes(inkKey, paper));
         int lines = res.getColor(EditorStylePrefs.paperLineRes(paper));
         GradientDrawable page = (GradientDrawable) findViewById(R.id.editor_page).getBackground().mutate();
         page.setColor(res.getColor(EditorStylePrefs.paperColorRes(paper)));
         page.setStroke(Math.round(res.getDisplayMetrics().density), lines);
         ImageView bookmark = findViewById(R.id.editor_bookmark);
         bookmark.setColorFilter(res.getColor(EditorStylePrefs.paperTabRes(paper)));
+
         mText.setTextColor(ink);
-        // 提示语跟随纸面墨色取半透明值，确保白纸、暖纸与深浅模式下均协调清晰。
-        mText.setHintTextColor(Color.argb(0x73, Color.red(ink), Color.green(ink), Color.blue(ink)));
+        int mutedInk = Color.argb(0x73, Color.red(ink), Color.green(ink), Color.blue(ink));
+        mText.setHintTextColor(mutedInk);
+        if (mStatsView != null) {
+            mStatsView.setTextColor(mutedInk);
+        }
         mText.setRuleColor(lines);
         mText.setMarginAccentColor(res.getColor(R.color.np_rule_margin_accent));
         mText.setRuleStyle(rule);
         mText.setKraftTextureEnabled(EditorStylePrefs.PAPER_KRAFT.equals(paper), ThemeHelper.isNight(this));
+
+        if (!font.equals(mAppliedFont)) {
+            mAppliedFont = font;
+            mText.setTypeface(EditorStylePrefs.resolveTypeface(font));
+            applyFirstLineTitleStyle(mText.getText());
+        }
+        if (sizeSp != mAppliedSizeSp) {
+            mAppliedSizeSp = sizeSp;
+            mText.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp);
+        }
+        if (!spacing.equals(mAppliedSpacing)) {
+            mAppliedSpacing = spacing;
+            float extraPx = TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_SP,
+                    EditorStylePrefs.lineSpacingExtraSp(spacing),
+                    res.getDisplayMetrics());
+            mText.setLineSpacing(extraPx, 1.0f);
+        }
+        updateStatsBar(mText.getText());
     }
 
-    // 弹出原生底部样式面板，实时切换 6 种信纸与 8 种横线/格纹，不写库也不丢编辑态。
+    // 弹出原生底部样式面板，实时切换信纸、线格、字体、字号、墨色与行距，不写库也不丢编辑态。
     private void showStyleSheet() {
         final Dialog dialog = new Dialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -791,16 +856,202 @@ public class NoteEditor extends Activity {
         final LinearLayout paperRow = content.findViewById(R.id.style_paper_row);
         final LinearLayout ruleRow1 = content.findViewById(R.id.style_rule_row_1);
         final LinearLayout ruleRow2 = content.findViewById(R.id.style_rule_row_2);
+        final LinearLayout fontRow = content.findViewById(R.id.style_font_row);
+        final TextView sizeValue = content.findViewById(R.id.style_size_value);
+        final SeekBar sizeSeek = content.findViewById(R.id.style_size_seek);
+        final TextView sizeMinus = content.findViewById(R.id.style_size_minus);
+        final TextView sizePlus = content.findViewById(R.id.style_size_plus);
+        final LinearLayout inkRow = content.findViewById(R.id.style_ink_row);
+        final LinearLayout spacingRow = content.findViewById(R.id.style_spacing_row);
 
         final Runnable refreshSheet = new Runnable() {
             @Override
             public void run() {
                 populatePaperRow(paperRow, this);
                 populateRuleRows(ruleRow1, ruleRow2, this);
+                populateFontRow(fontRow, this);
+                int currentSize = EditorStylePrefs.getFontSizeSp(NoteEditor.this);
+                sizeValue.setText(currentSize + " sp");
+                int progress = currentSize - EditorStylePrefs.MIN_FONT_SIZE_SP;
+                if (sizeSeek.getProgress() != progress) {
+                    sizeSeek.setProgress(progress);
+                }
+                populateInkRow(inkRow, this);
+                populateSpacingRow(spacingRow, this);
             }
         };
+
+        sizeSeek.setMax(EditorStylePrefs.MAX_FONT_SIZE_SP - EditorStylePrefs.MIN_FONT_SIZE_SP);
+        sizeSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                int newSize = EditorStylePrefs.MIN_FONT_SIZE_SP + progress;
+                EditorStylePrefs.setFontSizeSp(NoteEditor.this, newSize);
+                sizeValue.setText(newSize + " sp");
+                applyEditorStyle();
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+            }
+        });
+        sizeMinus.setOnClickListener(v -> {
+            EditorStylePrefs.setFontSizeSp(this, EditorStylePrefs.getFontSizeSp(this) - 1);
+            applyEditorStyle();
+            refreshSheet.run();
+        });
+        sizePlus.setOnClickListener(v -> {
+            EditorStylePrefs.setFontSizeSp(this, EditorStylePrefs.getFontSizeSp(this) + 1);
+            applyEditorStyle();
+            refreshSheet.run();
+        });
+
         refreshSheet.run();
         dialog.show();
+    }
+
+    private void populateFontRow(LinearLayout container, Runnable refresh) {
+        container.removeAllViews();
+        String current = EditorStylePrefs.getFontFamily(this);
+        float density = getResources().getDisplayMetrics().density;
+        int accent = getResources().getColor(R.color.np_accent);
+        int accentSoft = getResources().getColor(R.color.np_accent_soft);
+        int chipBg = getResources().getColor(R.color.np_chip);
+        int textPrimary = getResources().getColor(R.color.np_text_primary);
+        int textSecondary = getResources().getColor(R.color.np_text_secondary);
+
+        for (int i = 0; i < EditorStylePrefs.ALL_FONTS.length; i++) {
+            final String font = EditorStylePrefs.ALL_FONTS[i];
+            boolean selected = font.equals(current);
+            TextView chip = new TextView(this);
+            chip.setText(EditorStylePrefs.fontLabelRes(font));
+            chip.setTypeface(EditorStylePrefs.resolveTypeface(font));
+            chip.setTextSize(13f);
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setPadding(Math.round(6 * density), Math.round(9 * density),
+                    Math.round(6 * density), Math.round(9 * density));
+            chip.setTextColor(selected ? textPrimary : textSecondary);
+
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(12 * density);
+            bg.setColor(selected ? accentSoft : chipBg);
+            bg.setStroke(Math.round((selected ? 1.5f : 0.8f) * density),
+                    selected ? accent : Color.TRANSPARENT);
+            chip.setBackground(bg);
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i < EditorStylePrefs.ALL_FONTS.length - 1) {
+                lp.setMarginEnd(Math.round(8 * density));
+            }
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(v -> {
+                EditorStylePrefs.setFontFamily(this, font);
+                applyEditorStyle();
+                refresh.run();
+            });
+            container.addView(chip);
+        }
+    }
+
+    private void populateInkRow(LinearLayout container, Runnable refresh) {
+        container.removeAllViews();
+        String currentInk = EditorStylePrefs.getInkColor(this);
+        String paper = EditorStylePrefs.getPaperStyle(this);
+        float density = getResources().getDisplayMetrics().density;
+        int accent = getResources().getColor(R.color.np_accent);
+        int textPrimary = getResources().getColor(R.color.np_text_primary);
+        int textSecondary = getResources().getColor(R.color.np_text_secondary);
+
+        for (final String ink : EditorStylePrefs.ALL_INKS) {
+            boolean selected = ink.equals(currentInk);
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER_HORIZONTAL);
+            LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(
+                    Math.round(48 * density), ViewGroup.LayoutParams.WRAP_CONTENT);
+            itemLp.setMarginEnd(Math.round(4 * density));
+            item.setLayoutParams(itemLp);
+
+            View swatch = new View(this);
+            int size = Math.round(32 * density);
+            swatch.setLayoutParams(new LinearLayout.LayoutParams(size, size));
+            GradientDrawable circle = new GradientDrawable();
+            circle.setShape(GradientDrawable.OVAL);
+            circle.setColor(getResources().getColor(EditorStylePrefs.resolvedInkColorRes(ink, paper)));
+            circle.setStroke(Math.round((selected ? 2.5f : 1f) * density),
+                    selected ? accent : getResources().getColor(R.color.np_glass_stroke));
+            swatch.setBackground(circle);
+
+            TextView label = new TextView(this);
+            label.setText(EditorStylePrefs.inkLabelRes(ink));
+            label.setTextSize(11f);
+            label.setGravity(Gravity.CENTER);
+            label.setTextColor(selected ? textPrimary : textSecondary);
+            LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            labelLp.topMargin = Math.round(5 * density);
+            label.setLayoutParams(labelLp);
+
+            item.addView(swatch);
+            item.addView(label);
+            item.setOnClickListener(v -> {
+                EditorStylePrefs.setInkColor(this, ink);
+                applyEditorStyle();
+                refresh.run();
+            });
+            container.addView(item);
+        }
+    }
+
+    private void populateSpacingRow(LinearLayout container, Runnable refresh) {
+        container.removeAllViews();
+        String current = EditorStylePrefs.getLineSpacing(this);
+        float density = getResources().getDisplayMetrics().density;
+        int accent = getResources().getColor(R.color.np_accent);
+        int accentSoft = getResources().getColor(R.color.np_accent_soft);
+        int chipBg = getResources().getColor(R.color.np_chip);
+        int textPrimary = getResources().getColor(R.color.np_text_primary);
+        int textSecondary = getResources().getColor(R.color.np_text_secondary);
+
+        for (int i = 0; i < EditorStylePrefs.ALL_SPACINGS.length; i++) {
+            final String spacing = EditorStylePrefs.ALL_SPACINGS[i];
+            boolean selected = spacing.equals(current);
+            TextView chip = new TextView(this);
+            chip.setText(EditorStylePrefs.spacingLabelRes(spacing));
+            chip.setTextSize(13f);
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setPadding(Math.round(8 * density), Math.round(9 * density),
+                    Math.round(8 * density), Math.round(9 * density));
+            chip.setTextColor(selected ? textPrimary : textSecondary);
+
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(12 * density);
+            bg.setColor(selected ? accentSoft : chipBg);
+            bg.setStroke(Math.round((selected ? 1.5f : 0.8f) * density),
+                    selected ? accent : Color.TRANSPARENT);
+            chip.setBackground(bg);
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i < EditorStylePrefs.ALL_SPACINGS.length - 1) {
+                lp.setMarginEnd(Math.round(8 * density));
+            }
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(v -> {
+                EditorStylePrefs.setLineSpacing(this, spacing);
+                applyEditorStyle();
+                refresh.run();
+            });
+            container.addView(chip);
+        }
     }
 
     private void populatePaperRow(LinearLayout container, Runnable refresh) {

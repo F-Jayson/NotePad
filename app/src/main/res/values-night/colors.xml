@@ -61,6 +61,14 @@
     <color name="np_paper_kraft_tab">#FFA67848</color>
     <color name="np_rule_margin_accent">#66E08989</color>
 
+    <!-- T13 深色模式自动映射的高对比护眼墨色，避免暗底暗字。 -->
+    <color name="np_ink_charcoal">#FFECEFF1</color>
+    <color name="np_ink_navy">#FF9AC4F0</color>
+    <color name="np_ink_pine">#FF8FD6B8</color>
+    <color name="np_ink_caramel">#FFE3B891</color>
+    <color name="np_ink_wine">#FFF0A1B4</color>
+    <color name="np_ink_plum">#FFC7B2F0</color>
+
     <color name="np_bar_scrim">#00000000</color>
 
     <color name="np_tag_mint">#FF45D6B8</color>

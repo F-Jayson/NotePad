@@ -41,7 +41,7 @@
             android:paddingStart="@dimen/np_page_margin"
             android:paddingEnd="@dimen/np_page_margin"
             android:paddingTop="28dp"
-            android:paddingBottom="14dp"
+            android:paddingBottom="30dp"
             android:scrollbars="vertical"
             android:fadingEdge="vertical"
             android:gravity="top|start"
@@ -61,5 +61,16 @@
             android:layout_marginEnd="@dimen/np_page_margin"
             android:importantForAccessibility="no"
             android:src="@drawable/ic_np_bookmark" />
+
+        <!-- T13 纸面底沿轻量字数与行数统计条，纯展示不写入数据库。 -->
+        <TextView
+            android:id="@+id/editor_stats"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="@dimen/np_page_margin"
+            android:layout_marginBottom="7dp"
+            android:textSize="11sp"
+            android:textColor="@color/np_text_tertiary" />
     </FrameLayout>
 </FrameLayout>

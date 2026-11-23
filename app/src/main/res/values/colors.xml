@@ -66,6 +66,14 @@
     <color name="np_paper_kraft_tab">#FFB6824C</color>
     <color name="np_rule_margin_accent">#66D97272</color>
 
+    <!-- T13 浅色模式自定义护眼墨色色板。 -->
+    <color name="np_ink_charcoal">#FF1C1F22</color>
+    <color name="np_ink_navy">#FF1A3A5C</color>
+    <color name="np_ink_pine">#FF1E4D3B</color>
+    <color name="np_ink_caramel">#FF5C3A21</color>
+    <color name="np_ink_wine">#FF6B2435</color>
+    <color name="np_ink_plum">#FF4B326B</color>
+
     <!-- 应用自适应图标底色，与上传图标的薄荷绿底面一致，用于无黑边/白边铺满裁切区域。 -->
     <color name="ic_launcher_background">#FFCFF4F3</color>
 

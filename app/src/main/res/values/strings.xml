@@ -92,6 +92,26 @@
     <string name="rule_grid">方格</string>
     <string name="rule_dot_grid">点阵</string>
     <string name="rule_none">无横线</string>
+    <!-- T13 字体、字号、字体颜色、行距与底部字数统计文案。 -->
+    <string name="style_section_font">字体风格</string>
+    <string name="style_section_size">字号大小</string>
+    <string name="style_section_ink">字体颜色</string>
+    <string name="style_section_spacing">行距</string>
+    <string name="font_sans">无衬线</string>
+    <string name="font_serif">衬线</string>
+    <string name="font_mono">等宽</string>
+    <string name="font_light">细体</string>
+    <string name="ink_auto">默认</string>
+    <string name="ink_charcoal">墨黑</string>
+    <string name="ink_navy">黛蓝</string>
+    <string name="ink_pine">松绿</string>
+    <string name="ink_caramel">焦糖</string>
+    <string name="ink_wine">酒红</string>
+    <string name="ink_plum">暮紫</string>
+    <string name="spacing_compact">紧凑</string>
+    <string name="spacing_normal">舒适</string>
+    <string name="spacing_relaxed">宽松</string>
+    <string name="editor_stats_format">%1$d 字 · %2$d 行</string>
     <string name="menu_delete">删除</string>
     <string name="menu_open">打开</string>
     <string name="menu_revert">撤销修改</string>

@@ -2,9 +2,10 @@ package com.example.android.notepad;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Typeface;
 
 /**
- * 统一管理编辑器的本机样式偏好（信纸材质、横线/格纹样式及后续排版参数）。
+ * 统一管理编辑器的本机样式偏好（信纸材质、横线/格纹、字体、字号、墨色与行距）。
  * 所有键值仅存于本机 SharedPreferences，不触碰笔记数据库结构与修改时间。
  */
 final class EditorStylePrefs {
@@ -12,6 +13,10 @@ final class EditorStylePrefs {
     private static final String PREFS_NAME = "appearance";
     static final String KEY_PAPER_STYLE = "editor_paper_style";
     static final String KEY_RULE_STYLE = "editor_rule_style";
+    static final String KEY_FONT_FAMILY = "editor_font_family";
+    static final String KEY_FONT_SIZE_SP = "editor_font_size_sp";
+    static final String KEY_INK_COLOR = "editor_ink_color";
+    static final String KEY_LINE_SPACING = "editor_line_spacing";
 
     // 六种信纸材质标识，默认沿用白纸并兼容旧版 warm_paper 键。
     static final String PAPER_WHITE = "white";
@@ -39,6 +44,36 @@ final class EditorStylePrefs {
             RULE_SOLID, RULE_DASHED, RULE_DOTTED, RULE_DOUBLE,
             RULE_MARGIN, RULE_GRID, RULE_DOT_GRID, RULE_NONE
     };
+
+    // 四种字体族：系统无衬线、经典衬线、等宽与轻盈细体。
+    static final String FONT_SANS = "sans";
+    static final String FONT_SERIF = "serif";
+    static final String FONT_MONO = "mono";
+    static final String FONT_LIGHT = "light";
+    static final String[] ALL_FONTS = { FONT_SANS, FONT_SERIF, FONT_MONO, FONT_LIGHT };
+
+    // 字号范围（sp），默认保持 18sp。
+    static final int MIN_FONT_SIZE_SP = 14;
+    static final int MAX_FONT_SIZE_SP = 24;
+    static final int DEFAULT_FONT_SIZE_SP = 18;
+
+    // 字体颜色：随信纸默认 + 6 种昼夜自适应护眼墨色。
+    static final String INK_AUTO = "auto";
+    static final String INK_CHARCOAL = "charcoal";
+    static final String INK_NAVY = "navy";
+    static final String INK_PINE = "pine";
+    static final String INK_CARAMEL = "caramel";
+    static final String INK_WINE = "wine";
+    static final String INK_PLUM = "plum";
+    static final String[] ALL_INKS = {
+            INK_AUTO, INK_CHARCOAL, INK_NAVY, INK_PINE, INK_CARAMEL, INK_WINE, INK_PLUM
+    };
+
+    // 三档行距（对应 lineSpacingExtra 的 sp 值）。
+    static final String SPACING_COMPACT = "compact";
+    static final String SPACING_NORMAL = "normal";
+    static final String SPACING_RELAXED = "relaxed";
+    static final String[] ALL_SPACINGS = { SPACING_COMPACT, SPACING_NORMAL, SPACING_RELAXED };
 
     private EditorStylePrefs() {
     }
@@ -69,6 +104,94 @@ final class EditorStylePrefs {
     static void setRuleStyle(Context context, String rule) {
         String normalized = isValidRule(rule) ? rule : RULE_SOLID;
         prefs(context).edit().putString(KEY_RULE_STYLE, normalized).apply();
+    }
+
+    static String getFontFamily(Context context) {
+        String saved = prefs(context).getString(KEY_FONT_FAMILY, FONT_SANS);
+        return isValidIn(saved, ALL_FONTS) ? saved : FONT_SANS;
+    }
+
+    static void setFontFamily(Context context, String font) {
+        String normalized = isValidIn(font, ALL_FONTS) ? font : FONT_SANS;
+        prefs(context).edit().putString(KEY_FONT_FAMILY, normalized).apply();
+    }
+
+    static int getFontSizeSp(Context context) {
+        int saved = prefs(context).getInt(KEY_FONT_SIZE_SP, DEFAULT_FONT_SIZE_SP);
+        return Math.max(MIN_FONT_SIZE_SP, Math.min(MAX_FONT_SIZE_SP, saved));
+    }
+
+    static void setFontSizeSp(Context context, int sizeSp) {
+        int clamped = Math.max(MIN_FONT_SIZE_SP, Math.min(MAX_FONT_SIZE_SP, sizeSp));
+        prefs(context).edit().putInt(KEY_FONT_SIZE_SP, clamped).apply();
+    }
+
+    static String getInkColor(Context context) {
+        String saved = prefs(context).getString(KEY_INK_COLOR, INK_AUTO);
+        return isValidIn(saved, ALL_INKS) ? saved : INK_AUTO;
+    }
+
+    static void setInkColor(Context context, String ink) {
+        String normalized = isValidIn(ink, ALL_INKS) ? ink : INK_AUTO;
+        prefs(context).edit().putString(KEY_INK_COLOR, normalized).apply();
+    }
+
+    static String getLineSpacing(Context context) {
+        String saved = prefs(context).getString(KEY_LINE_SPACING, SPACING_NORMAL);
+        return isValidIn(saved, ALL_SPACINGS) ? saved : SPACING_NORMAL;
+    }
+
+    static void setLineSpacing(Context context, String spacing) {
+        String normalized = isValidIn(spacing, ALL_SPACINGS) ? spacing : SPACING_NORMAL;
+        prefs(context).edit().putString(KEY_LINE_SPACING, normalized).apply();
+    }
+
+    /** 将字体族键解析为 Android 原生 Typeface（兼容 API 19+）。 */
+    static Typeface resolveTypeface(String font) {
+        if (FONT_SERIF.equals(font)) return Typeface.SERIF;
+        if (FONT_MONO.equals(font)) return Typeface.MONOSPACE;
+        if (FONT_LIGHT.equals(font)) return Typeface.create("sans-serif-light", Typeface.NORMAL);
+        return Typeface.SANS_SERIF;
+    }
+
+    static int fontLabelRes(String font) {
+        if (FONT_SERIF.equals(font)) return R.string.font_serif;
+        if (FONT_MONO.equals(font)) return R.string.font_mono;
+        if (FONT_LIGHT.equals(font)) return R.string.font_light;
+        return R.string.font_sans;
+    }
+
+    /** 解析最终文字墨色资源：选择“默认”时随当前信纸配色，否则按所选护眼色板取昼夜适配色。 */
+    static int resolvedInkColorRes(String ink, String paper) {
+        if (INK_CHARCOAL.equals(ink)) return R.color.np_ink_charcoal;
+        if (INK_NAVY.equals(ink)) return R.color.np_ink_navy;
+        if (INK_PINE.equals(ink)) return R.color.np_ink_pine;
+        if (INK_CARAMEL.equals(ink)) return R.color.np_ink_caramel;
+        if (INK_WINE.equals(ink)) return R.color.np_ink_wine;
+        if (INK_PLUM.equals(ink)) return R.color.np_ink_plum;
+        return paperInkRes(paper);
+    }
+
+    static int inkLabelRes(String ink) {
+        if (INK_CHARCOAL.equals(ink)) return R.string.ink_charcoal;
+        if (INK_NAVY.equals(ink)) return R.string.ink_navy;
+        if (INK_PINE.equals(ink)) return R.string.ink_pine;
+        if (INK_CARAMEL.equals(ink)) return R.string.ink_caramel;
+        if (INK_WINE.equals(ink)) return R.string.ink_wine;
+        if (INK_PLUM.equals(ink)) return R.string.ink_plum;
+        return R.string.ink_auto;
+    }
+
+    static float lineSpacingExtraSp(String spacing) {
+        if (SPACING_COMPACT.equals(spacing)) return 3f;
+        if (SPACING_RELAXED.equals(spacing)) return 11f;
+        return 6f;
+    }
+
+    static int spacingLabelRes(String spacing) {
+        if (SPACING_COMPACT.equals(spacing)) return R.string.spacing_compact;
+        if (SPACING_RELAXED.equals(spacing)) return R.string.spacing_relaxed;
+        return R.string.spacing_normal;
     }
 
     /** 对应信纸的底色资源 ID。 */
@@ -134,14 +257,16 @@ final class EditorStylePrefs {
     }
 
     private static boolean isValidPaper(String value) {
-        for (String item : ALL_PAPERS) {
-            if (item.equals(value)) return true;
-        }
-        return false;
+        return isValidIn(value, ALL_PAPERS);
     }
 
     private static boolean isValidRule(String value) {
-        for (String item : ALL_RULES) {
+        return isValidIn(value, ALL_RULES);
+    }
+
+    private static boolean isValidIn(String value, String[] allowed) {
+        if (value == null) return false;
+        for (String item : allowed) {
             if (item.equals(value)) return true;
         }
         return false;
