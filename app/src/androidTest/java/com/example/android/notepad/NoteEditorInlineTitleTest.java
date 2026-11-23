@@ -118,7 +118,7 @@ public class NoteEditorInlineTitleTest extends ActivityInstrumentationTestCase2<
         }
     }
 
-    /** 在正文内修改第一行标题与正文后执行“撤销修改”，应完整保留原始标题、正文与修改时间。 */
+    /** 修改后撤销应留在编辑页，输入框、顶栏和数据库都回到打开时的内容与时间。 */
     public void testRevertRestoresOriginalTitleAndBody() throws Throwable {
         long originalTime = 1730000300000L;
         Uri noteUri = insertSampleNote("原标题", "原正文", originalTime);
@@ -126,12 +126,25 @@ public class NoteEditorInlineTitleTest extends ActivityInstrumentationTestCase2<
 
         NoteEditor activity = getActivity();
         EditText editor = activity.findViewById(R.id.note);
+        android.widget.TextView stats = activity.findViewById(R.id.editor_stats);
+        android.widget.TextView barTitle = activity.findViewById(R.id.editor_title);
         runTestOnUiThread(() -> {
+            assertEquals("原标题", barTitle.getText().toString());
+            assertTrue(stats.getText().toString().contains(
+                    activity.getString(R.string.editor_status_saved)));
             editor.setText("草稿标题\n草稿正文");
+            assertEquals("草稿标题", barTitle.getText().toString());
+            assertTrue(stats.getText().toString().contains(
+                    activity.getString(R.string.editor_status_unsaved)));
             assertTrue(activity.getWindow().performPanelIdentifierAction(
                     Window.FEATURE_OPTIONS_PANEL, R.id.menu_revert, 0));
+            assertEquals("原标题\n原正文", editor.getText().toString());
+            assertEquals("原标题", barTitle.getText().toString());
+            assertTrue(stats.getText().toString().contains(
+                    activity.getString(R.string.editor_status_saved)));
+            assertFalse(activity.isFinishing());
         });
-        waitUntilDestroyed(activity);
+        getInstrumentation().waitForIdleSync();
 
         String[] projection = {
                 NotePad.Notes.COLUMN_NAME_TITLE,

@@ -84,7 +84,9 @@
     <string name="spacing_compact">Compact</string>
     <string name="spacing_normal">Normal</string>
     <string name="spacing_relaxed">Relaxed</string>
-    <string name="editor_stats_format">%1$d chars · %2$d lines</string>
+    <string name="editor_stats_format">%1$d chars · %2$d lines · %3$s</string>
+    <string name="editor_status_saved">Saved</string>
+    <string name="editor_status_unsaved">Unsaved</string>
     <string name="menu_markdown">Markdown syntax</string>
     <string name="menu_preview">Preview</string>
     <string name="menu_edit_mode">Edit</string>

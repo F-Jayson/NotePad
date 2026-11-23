@@ -97,13 +97,16 @@ public class NoteEditor extends Activity {
         new String[] {
             NotePad.Notes._ID,
             NotePad.Notes.COLUMN_NAME_TITLE,
-            NotePad.Notes.COLUMN_NAME_NOTE
+            NotePad.Notes.COLUMN_NAME_NOTE,
+            NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE
     };
 
     // A label for the saved state of the activity
     private static final String ORIGINAL_CONTENT = "origContent";
     // 保存打开笔记时的原始标题，供撤销修改与界面重建恢复使用。
     private static final String ORIGINAL_TITLE = "origTitle";
+    // 打开笔记时的修改时间。撤销写回原文时一并恢复，避免撤销把笔记顶到列表最前。
+    private static final String ORIGINAL_MODIFIED = "origModified";
     // 正文第一行标题相对正文（18sp）的放大倍率，与原纸面标题字号视觉一致。
     private static final float TITLE_TEXT_SIZE_RATIO = 1.35f;
 
@@ -128,6 +131,9 @@ public class NoteEditor extends Activity {
     private static final Pattern MD_ORDERED_PREFIX = Pattern.compile("^(\\d+)\\.\\s(.*)$");
     private String mOriginalTitle;
     private String mOriginalContent;
+    // 打开时的修改时间；-1 表示库中没有这一列或值为空。
+    private long mOriginalModified = -1;
+    private TextView mActionTitle;
     // 记录最近一次载入或保存后的完整输入框文本，用于准确判断用户是否做了改动。
     private String mLoadedEditorText;
     // 记录已应用的字体、字号和行距，仅在参数真实变化时触发排版重算，避免切纸张抖动滚动位置。
@@ -530,6 +536,7 @@ public class NoteEditor extends Activity {
                     tryAutoContinueMarkdownList(s, newlineIdx);
                 }
                 applyFirstLineTitleStyle(s);
+                syncActionBarTitle(s);
                 applyMarkdownHighlightIfEnabled(s);
                 updateStatsBar(s);
             }
@@ -539,6 +546,7 @@ public class NoteEditor extends Activity {
         if (bar != null) {
             bar.setDisplayOptions(ActionBar.DISPLAY_HOME_AS_UP | ActionBar.DISPLAY_SHOW_CUSTOM);
             bar.setCustomView(R.layout.editor_action_bar_title);
+            mActionTitle = bar.getCustomView().findViewById(R.id.editor_title);
         }
 
         /*
@@ -548,6 +556,7 @@ public class NoteEditor extends Activity {
         if (savedInstanceState != null) {
             mOriginalTitle = savedInstanceState.getString(ORIGINAL_TITLE);
             mOriginalContent = savedInstanceState.getString(ORIGINAL_CONTENT);
+            mOriginalModified = savedInstanceState.getLong(ORIGINAL_MODIFIED, -1);
         }
     }
 
@@ -616,6 +625,7 @@ public class NoteEditor extends Activity {
                 if (mOriginalContent == null) {
                     mOriginalTitle = mState == STATE_INSERT ? "" : savedTitle;
                     mOriginalContent = mState == STATE_INSERT ? "" : savedNote;
+                    mOriginalModified = mState == STATE_INSERT ? -1 : getSavedModified();
                 }
             } else {
                 setTitle(getText(R.string.error_title));
@@ -647,6 +657,7 @@ public class NoteEditor extends Activity {
         super.onSaveInstanceState(outState);
         outState.putString(ORIGINAL_TITLE, mOriginalTitle);
         outState.putString(ORIGINAL_CONTENT, mOriginalContent);
+        outState.putLong(ORIGINAL_MODIFIED, mOriginalModified);
     }
 
     /**
@@ -754,6 +765,15 @@ public class NoteEditor extends Activity {
         }
     }
 
+    // 顶栏显示第一行标题；第一行去掉空白后为空时显示「无标题」。
+    private void syncActionBarTitle(CharSequence text) {
+        if (mActionTitle == null) {
+            return;
+        }
+        String raw = text == null ? "" : splitTitleAndNote(text.toString())[0];
+        mActionTitle.setText(NotesList.titleForConfirm(this, raw));
+    }
+
     // 为正文第一行维护大号粗体衬线标题样式，并清理从第一行或外部粘贴到正文中的多余样式。
     private void applyFirstLineTitleStyle(Editable editable) {
         if (editable == null) {
@@ -786,21 +806,27 @@ public class NoteEditor extends Activity {
         if (mStatsView == null) {
             return;
         }
-        if (text == null || text.length() == 0) {
-            mStatsView.setText(getString(R.string.editor_stats_format, 0, 0));
+        String source = text == null ? "" : text.toString();
+        String loaded = mLoadedEditorText == null ? "" : mLoadedEditorText;
+        // 只比较纯文本。换纸、字体和字号不改变这段文字，因此仍显示已保存。
+        String status = source.equals(loaded)
+                ? getString(R.string.editor_status_saved)
+                : getString(R.string.editor_status_unsaved);
+        if (source.length() == 0) {
+            mStatsView.setText(getString(R.string.editor_stats_format, 0, 0, status));
             return;
         }
         int chars = 0;
         int lines = 1;
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
+        for (int i = 0; i < source.length(); i++) {
+            char c = source.charAt(i);
             if (c == '\n') {
                 lines++;
             } else {
                 chars++;
             }
         }
-        mStatsView.setText(getString(R.string.editor_stats_format, chars, lines));
+        mStatsView.setText(getString(R.string.editor_stats_format, chars, lines, status));
     }
 
     private void applySpanIfNeeded(Editable editable, Object span, int end) {
@@ -1506,6 +1532,7 @@ public class NoteEditor extends Activity {
             confirmDeleteNote();
             return true;
         } else if (id == R.id.menu_revert) {
+            // 恢复到这次打开时的文字，人留在编辑页。
             cancelNote();
             return true;
         }
@@ -1591,6 +1618,15 @@ public class NoteEditor extends Activity {
         return title == null ? "" : title;
     }
 
+    // 读取打开时要记住的修改时间。列缺失或为空时返回 -1，撤销时不覆盖时间。
+    private long getSavedModified() {
+        int column = mCursor.getColumnIndex(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE);
+        if (column < 0 || mCursor.isNull(column)) {
+            return -1;
+        }
+        return mCursor.getLong(column);
+    }
+
     // 统一读取正文，让显示、撤销比较和保存比较使用同一套空值规则。
     private String getSavedNoteText() {
         int column = mCursor.getColumnIndexOrThrow(NotePad.Notes.COLUMN_NAME_NOTE);
@@ -1647,33 +1683,33 @@ public class NoteEditor extends Activity {
     }
 
     /**
-     * This helper method cancels the work done on a note.  It deletes the note if it was
-     * newly created, or reverts to the original text of the note i
+     * 撤销这次打开之后的修改，并留在编辑页。
+     * 若中途已经写过库，把标题、正文和打开时的修改时间一并写回。
      */
     private final void cancelNote() {
-        if (mCursor != null) {
-            if (mState == STATE_EDIT) {
-                // 仅当库中已写入中途修改时才回写原始标题与正文，关闭游标以跳过 onPause 写库。
-                boolean needsRestore = mCursor.moveToFirst()
-                        && (!getSavedNoteTitle().equals(mOriginalTitle == null ? "" : mOriginalTitle)
-                        || !getSavedNoteText().equals(mOriginalContent == null ? "" : mOriginalContent));
-                mCursor.close();
-                mCursor = null;
-                if (needsRestore) {
-                    ContentValues values = new ContentValues();
-                    values.put(NotePad.Notes.COLUMN_NAME_TITLE,
-                            mOriginalTitle == null ? "" : mOriginalTitle);
-                    values.put(NotePad.Notes.COLUMN_NAME_NOTE,
-                            mOriginalContent == null ? "" : mOriginalContent);
-                    getContentResolver().update(mUri, values, null, null);
+        String title = mOriginalTitle == null ? "" : mOriginalTitle;
+        String note = mOriginalContent == null ? "" : mOriginalContent;
+        if (mCursor != null && !mCursor.isClosed() && mState == STATE_EDIT
+                && mCursor.moveToFirst()) {
+            boolean needsRestore = !getSavedNoteTitle().equals(title)
+                    || !getSavedNoteText().equals(note);
+            if (needsRestore) {
+                ContentValues values = new ContentValues();
+                values.put(NotePad.Notes.COLUMN_NAME_TITLE, title);
+                values.put(NotePad.Notes.COLUMN_NAME_NOTE, note);
+                if (mOriginalModified >= 0) {
+                    values.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, mOriginalModified);
                 }
-            } else if (mState == STATE_INSERT) {
-                // We inserted an empty note, make sure to delete it
-                deleteNote();
+                getContentResolver().update(mUri, values, null, null);
+                mCursor.requery();
             }
         }
-        setResult(RESULT_CANCELED);
-        finish();
+        // 先记下已保存基线，再改输入框，字数条会立刻显示「已保存」。
+        mLoadedEditorText = combineTitleAndNote(title, note);
+        if (mText != null) {
+            mText.setText(mLoadedEditorText);
+        }
+        invalidateOptionsMenu();
     }
 
     /** 编辑页删除前确认。标题取输入框第一行，空白时显示「无标题」。 */

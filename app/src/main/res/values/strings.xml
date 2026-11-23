@@ -111,7 +111,9 @@
     <string name="spacing_compact">紧凑</string>
     <string name="spacing_normal">舒适</string>
     <string name="spacing_relaxed">宽松</string>
-    <string name="editor_stats_format">%1$d 字 · %2$d 行</string>
+    <string name="editor_stats_format">%1$d 字 · %2$d 行 · %3$s</string>
+    <string name="editor_status_saved">已保存</string>
+    <string name="editor_status_unsaved">未保存</string>
     <!-- T14 可选 Markdown 语法开关、预览/编辑切换及样式说明。 -->
     <string name="menu_markdown">Markdown 语法</string>
     <string name="menu_preview">预览</string>
