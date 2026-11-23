@@ -20,8 +20,8 @@
     android:fitsSystemWindows="true"
     android:background="@color/np_editor_background">
 
-    <!-- 书签和标题固定在纸面上沿，只有正文区域滚动。 -->
-    <LinearLayout
+    <!-- 书签固定在纸面右上角，正文第一行直接作为可编辑标题，整体在一个输入框内滚动。 -->
+    <FrameLayout
         android:id="@+id/editor_page"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -29,57 +29,37 @@
         android:layout_marginEnd="12dp"
         android:layout_marginTop="4dp"
         android:layout_marginBottom="10dp"
-        android:background="@drawable/bg_editor_page"
-        android:orientation="vertical">
+        android:background="@drawable/bg_editor_page">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:paddingStart="@dimen/np_page_margin"
-            android:paddingEnd="@dimen/np_page_margin">
-
-            <TextView
-                android:id="@+id/editor_title"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginTop="18dp"
-                android:layout_marginEnd="12dp"
-                android:ellipsize="end"
-                android:fontFamily="serif"
-                android:maxLines="2"
-                android:textColor="@color/np_editor_ink"
-                android:textSize="25sp"
-                android:textStyle="bold" />
-
-            <ImageView
-                android:id="@+id/editor_bookmark"
-                android:layout_width="15dp"
-                android:layout_height="27dp"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_np_bookmark" />
-        </LinearLayout>
-
-        <!-- 仍由原输入框管理文字、光标与滚动，纸面背景在外层更新。 -->
+        <!-- 正文第一行留给标题，换行后为正文；顶部留白避开右上角书签。 -->
         <view
             class="com.example.android.notepad.NoteEditor$LinedEditText"
             android:id="@+id/note"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
+            android:layout_height="match_parent"
             android:background="@android:color/transparent"
             android:paddingStart="@dimen/np_page_margin"
             android:paddingEnd="@dimen/np_page_margin"
-            android:paddingTop="12dp"
+            android:paddingTop="28dp"
             android:paddingBottom="14dp"
             android:scrollbars="vertical"
             android:fadingEdge="vertical"
             android:gravity="top|start"
+            android:hint="@string/editor_inline_title_hint"
             android:textSize="18sp"
             android:lineSpacingExtra="6sp"
             android:textColor="@color/np_editor_ink"
+            android:textColorHint="@color/np_text_tertiary"
             android:inputType="textCapSentences|textMultiLine"
             android:imeOptions="flagNoExtractUi" />
-    </LinearLayout>
+
+        <ImageView
+            android:id="@+id/editor_bookmark"
+            android:layout_width="15dp"
+            android:layout_height="27dp"
+            android:layout_gravity="top|end"
+            android:layout_marginEnd="@dimen/np_page_margin"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_np_bookmark" />
+    </FrameLayout>
 </FrameLayout>

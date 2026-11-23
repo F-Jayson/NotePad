@@ -23,6 +23,9 @@
     <string name="title_create">新建笔记</string>
     <string name="title_edit">%1$s</string>
     <string name="title_notes_list">笔记</string>
+    <!-- 正文第一行为空时的列表展示占位，以及新建笔记时第一行标题的输入提示。 -->
+    <string name="note_untitled">无标题</string>
+    <string name="editor_inline_title_hint">第一行输入标题，换行写正文</string>
     <!-- 历史笔记缺少最后修改时间时显示的占位符。 -->
     <string name="note_modified_unknown">时间未知</string>
 
