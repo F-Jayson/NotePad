@@ -32,7 +32,7 @@
     <color name="np_surface">#FF172124</color>
     <color name="np_chip">#14FFFFFF</color>
 
-    <!-- 深色编辑器中的白纸以蓝灰呈现，暖纸使用深棕和暖色墨水。 -->
+    <!-- 深色编辑器六种信纸配色，低饱和护眼。 -->
     <color name="np_editor_background">@color/np_background</color>
     <color name="np_editor_ink">@color/np_text_primary</color>
     <color name="np_paper_white">#FF192B37</color>
@@ -42,6 +42,24 @@
     <color name="np_editor_line">#29FFFFFF</color>
     <color name="np_paper_white_tab">#FF73A7A9</color>
     <color name="np_paper_warm_tab">#FFC39B6A</color>
+    <!-- T12 深色模式下的豆沙绿、雾蓝、樱粉、牛皮纸与页边竖栏线。 -->
+    <color name="np_paper_sage">#FF1B2B24</color>
+    <color name="np_paper_sage_ink">#FFE3F2E8</color>
+    <color name="np_paper_sage_line">#FF2F4A3E</color>
+    <color name="np_paper_sage_tab">#FF59A37E</color>
+    <color name="np_paper_sky">#FF182636</color>
+    <color name="np_paper_sky_ink">#FFE2EEF9</color>
+    <color name="np_paper_sky_line">#FF2C425C</color>
+    <color name="np_paper_sky_tab">#FF5C98D6</color>
+    <color name="np_paper_blush">#FF312126</color>
+    <color name="np_paper_blush_ink">#FFF6E4E8</color>
+    <color name="np_paper_blush_line">#FF4E353D</color>
+    <color name="np_paper_blush_tab">#FFC97E8F</color>
+    <color name="np_paper_kraft">#FF2F261E</color>
+    <color name="np_paper_kraft_ink">#FFEDE0CE</color>
+    <color name="np_paper_kraft_line">#FF4A3D30</color>
+    <color name="np_paper_kraft_tab">#FFA67848</color>
+    <color name="np_rule_margin_accent">#66E08989</color>
 
     <color name="np_bar_scrim">#00000000</color>
 

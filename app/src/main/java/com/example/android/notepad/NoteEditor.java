@@ -20,6 +20,7 @@ import static com.example.android.notepad.R.*;
 
 import android.app.ActionBar;
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
@@ -29,10 +30,16 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.Resources;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.DashPathEffect;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
@@ -46,11 +53,18 @@ import android.text.style.StyleSpan;
 import android.text.style.TypefaceSpan;
 import android.util.AttributeSet;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 /**
  * This Activity handles "editing" a note, where editing is responding to
@@ -151,20 +165,111 @@ public class NoteEditor extends Activity {
      */
     public static class LinedEditText extends EditText {
         private final Paint rulePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint secondaryRulePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint marginPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint grainPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path rulePath = new Path();
+        private final float density;
         private final float baselineGap;
+        private final DashPathEffect dashedEffect;
+        private final DashPathEffect dottedEffect;
+        private String ruleStyle = EditorStylePrefs.RULE_SOLID;
+        private boolean kraftTextureEnabled;
+        private Bitmap grainBitmap;
 
         // This constructor is used by LayoutInflater
         public LinedEditText(Context context, AttributeSet attrs) {
             super(context, attrs);
-            float density = getResources().getDisplayMetrics().density;
-            rulePaint.setStrokeWidth(Math.max(1f, density * 0.65f));
+            density = getResources().getDisplayMetrics().density;
+            float stroke = Math.max(1f, density * 0.7f);
+            rulePaint.setStyle(Paint.Style.STROKE);
+            rulePaint.setStrokeWidth(stroke);
+            secondaryRulePaint.setStyle(Paint.Style.STROKE);
+            secondaryRulePaint.setStrokeWidth(Math.max(1f, density * 0.55f));
+            marginPaint.setStyle(Paint.Style.STROKE);
+            marginPaint.setStrokeWidth(Math.max(1f, density * 1.1f));
+            dotPaint.setStyle(Paint.Style.FILL);
             baselineGap = density * 4;
+            dashedEffect = new DashPathEffect(new float[] { density * 6f, density * 4f }, 0f);
+            dottedEffect = new DashPathEffect(new float[] { density * 1.5f, density * 4.5f }, 0f);
         }
 
         // 切换纸张时只重画横线，输入框继续持有原有文本、选区和输入法连接。
         void setRuleColor(int color) {
             rulePaint.setColor(color);
+            secondaryRulePaint.setColor(Color.argb(
+                    Math.max(30, Math.round(Color.alpha(color) * 0.65f)),
+                    Color.red(color), Color.green(color), Color.blue(color)));
+            dotPaint.setColor(color);
             invalidate();
+        }
+
+        // 设置文字底部横线与纸面格纹样式，切换时实时重绘不丢光标与选区。
+        void setRuleStyle(String style) {
+            ruleStyle = style == null ? EditorStylePrefs.RULE_SOLID : style;
+            if (EditorStylePrefs.RULE_DASHED.equals(ruleStyle)) {
+                rulePaint.setPathEffect(dashedEffect);
+                rulePaint.setStrokeCap(Paint.Cap.BUTT);
+            } else if (EditorStylePrefs.RULE_DOTTED.equals(ruleStyle)) {
+                rulePaint.setPathEffect(dottedEffect);
+                rulePaint.setStrokeCap(Paint.Cap.ROUND);
+            } else {
+                rulePaint.setPathEffect(null);
+                rulePaint.setStrokeCap(Paint.Cap.BUTT);
+            }
+            invalidate();
+        }
+
+        // 设置页边竖栏线的强调色。
+        void setMarginAccentColor(int color) {
+            marginPaint.setColor(color);
+            invalidate();
+        }
+
+        // 为复古牛皮纸叠加轻量程序化纸纤维纹理，不引入额外大图资源。
+        void setKraftTextureEnabled(boolean enabled, boolean nightMode) {
+            kraftTextureEnabled = enabled;
+            if (enabled) {
+                ensureGrainShader(nightMode);
+            }
+            invalidate();
+        }
+
+        private void ensureGrainShader(boolean nightMode) {
+            int size = Math.max(48, Math.round(64 * density));
+            if (grainBitmap != null) {
+                grainBitmap.recycle();
+                grainBitmap = null;
+            }
+            grainBitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(grainBitmap);
+            Paint speck = new Paint();
+            int baseColor = nightMode ? Color.WHITE : 0xFF5A3D1E;
+            int seed = 1337;
+            for (int i = 0; i < 140; i++) {
+                seed = seed * 1103515245 + 12345;
+                int x = Math.abs(seed >>> 16) % size;
+                seed = seed * 1103515245 + 12345;
+                int y = Math.abs(seed >>> 16) % size;
+                int alpha = (i % 3 == 0) ? 14 : 8;
+                speck.setColor(Color.argb(alpha, Color.red(baseColor),
+                        Color.green(baseColor), Color.blue(baseColor)));
+                c.drawRect(x, y, x + Math.max(1f, density * 0.9f),
+                        y + Math.max(1f, density * 0.6f), speck);
+            }
+            grainPaint.setShader(new BitmapShader(
+                    grainBitmap, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            grainPaint.setShader(null);
+            if (grainBitmap != null) {
+                grainBitmap.recycle();
+                grainBitmap = null;
+            }
         }
 
         // 判断指定排版行是否属于第一段标题（含长标题自动折行产生的续行）。
@@ -178,8 +283,14 @@ public class NoteEditor extends Activity {
          */
         @Override
         protected void onDraw(Canvas canvas) {
+            if (kraftTextureEnabled && grainPaint.getShader() != null) {
+                canvas.drawRect(getScrollX(), getScrollY(),
+                        getScrollX() + getWidth(), getScrollY() + getHeight(), grainPaint);
+            }
+
             Layout layout = getLayout();
-            if (layout != null && layout.getLineCount() > 0) {
+            if (!EditorStylePrefs.RULE_NONE.equals(ruleStyle)
+                    && layout != null && layout.getLineCount() > 0) {
                 // 绘制坐标包含滚动偏移，只遍历当前视口内的排版行。
                 int paddingTop = getExtendedPaddingTop();
                 int top = getScrollY() + paddingTop;
@@ -189,8 +300,24 @@ public class NoteEditor extends Activity {
                 int first = layout.getLineForVertical(top - paddingTop);
                 int last = layout.getLineForVertical(bottom - paddingTop);
                 int firstLineEnd = findFirstLineEnd(getText());
+                // 仅当末两行均为正文时复用实际基线差，避免第一行标题高度撑大下方网格与空白行距。
+                int step = getLineHeight();
+                if (last > 0 && !isTitleLine(layout, last, firstLineEnd)
+                        && !isTitleLine(layout, last - 1, firstLineEnd)) {
+                    step = layout.getLineBaseline(last) - layout.getLineBaseline(last - 1);
+                }
+                step = Math.max(1, step);
+
                 canvas.save();
                 canvas.clipRect(left, top, right, bottom);
+
+                // 方格纸在绘制横线前先铺纵向等距网格线。
+                if (EditorStylePrefs.RULE_GRID.equals(ruleStyle)) {
+                    for (float x = left; x <= right; x += step) {
+                        canvas.drawLine(x, top, x, bottom, secondaryRulePaint);
+                    }
+                }
+
                 float ruleY = 0f;
                 for (int line = first; line <= last; line++) {
                     // 放大的标题行需要避开字母下行部，正文行仍沿用固定基线间距。
@@ -198,25 +325,50 @@ public class NoteEditor extends Activity {
                             ? Math.max(baselineGap, layout.getLineDescent(line))
                             : baselineGap;
                     ruleY = paddingTop + layout.getLineBaseline(line) + gap;
-                    canvas.drawLine(left, ruleY, right, ruleY, rulePaint);
+                    drawSingleRuleRow(canvas, left, right, ruleY, step);
                 }
                 if (last == layout.getLineCount() - 1) {
-                    // 仅当末两行均为正文时复用实际基线差，避免标题行高撑大下方空白区横线。
-                    int step = getLineHeight();
-                    if (last > 0 && !isTitleLine(layout, last, firstLineEnd)
-                            && !isTitleLine(layout, last - 1, firstLineEnd)) {
-                        step = layout.getLineBaseline(last) - layout.getLineBaseline(last - 1);
-                    }
-                    step = Math.max(1, step);
                     for (float y = ruleY + step; y < bottom; y += step) {
-                        canvas.drawLine(left, y, right, y, rulePaint);
+                        drawSingleRuleRow(canvas, left, right, y, step);
                     }
                 }
+
+                // 页边竖栏线绘制在左侧页边距内，紧贴文字左侧而不穿过正文字符。
                 canvas.restore();
+                if (EditorStylePrefs.RULE_MARGIN.equals(ruleStyle)) {
+                    canvas.save();
+                    canvas.clipRect(0, top, getWidth(), bottom);
+                    float marginX = Math.max(density * 8f, left - density * 7f);
+                    canvas.drawLine(marginX, top, marginX, bottom, marginPaint);
+                    canvas.restore();
+                }
             }
 
             // Finishes up by calling the parent method
             super.onDraw(canvas);
+        }
+
+        private void drawSingleRuleRow(Canvas canvas, int left, int right, float y, int step) {
+            if (EditorStylePrefs.RULE_DOT_GRID.equals(ruleStyle)) {
+                float radius = Math.max(1f, density * 1.1f);
+                for (float x = left + radius; x <= right; x += step) {
+                    canvas.drawCircle(x, y, radius, dotPaint);
+                }
+                return;
+            }
+            if (EditorStylePrefs.RULE_DASHED.equals(ruleStyle)
+                    || EditorStylePrefs.RULE_DOTTED.equals(ruleStyle)) {
+                // 使用 drawPath 确保硬件加速画布在各版本系统上都正确呈现 DashPathEffect。
+                rulePath.reset();
+                rulePath.moveTo(left, y);
+                rulePath.lineTo(right, y);
+                canvas.drawPath(rulePath, rulePaint);
+                return;
+            }
+            canvas.drawLine(left, y, right, y, rulePaint);
+            if (EditorStylePrefs.RULE_DOUBLE.equals(ruleStyle)) {
+                canvas.drawLine(left, y + density * 2.2f, right, y + density * 2.2f, secondaryRulePaint);
+            }
         }
     }
 
@@ -370,8 +522,8 @@ public class NoteEditor extends Activity {
         if (mText == null) {
             return;
         }
-        // 全局纸张选择随每次打开编辑页生效。
-        applyPaper(ThemeHelper.usesWarmPaper(this));
+        // 全局信纸与横线样式随每次打开编辑页生效。
+        applyEditorStyle();
 
         /*
          * mCursor is initialized, since onCreate() always precedes onResume for any running
@@ -595,27 +747,170 @@ public class NoteEditor extends Activity {
         }
     }
 
-    // 更新纸面、墨色与书签，输入框继续保留原来的选区和滚动状态。
-    private void applyPaper(boolean warm) {
+    // 更新纸面材质、墨色、书签与横线/格纹样式，输入框继续保留原有的选区、草稿和滚动状态。
+    void applyEditorStyle() {
         Resources res = getResources();
-        int ink = res.getColor(warm ? R.color.np_paper_warm_ink : R.color.np_editor_ink);
-        int lines = res.getColor(warm ? R.color.np_paper_warm_line : R.color.np_editor_line);
+        String paper = EditorStylePrefs.getPaperStyle(this);
+        String rule = EditorStylePrefs.getRuleStyle(this);
+        int ink = res.getColor(EditorStylePrefs.paperInkRes(paper));
+        int lines = res.getColor(EditorStylePrefs.paperLineRes(paper));
         GradientDrawable page = (GradientDrawable) findViewById(R.id.editor_page).getBackground().mutate();
-        page.setColor(res.getColor(warm ? R.color.np_paper_warm : R.color.np_paper_white));
+        page.setColor(res.getColor(EditorStylePrefs.paperColorRes(paper)));
         page.setStroke(Math.round(res.getDisplayMetrics().density), lines);
         ImageView bookmark = findViewById(R.id.editor_bookmark);
-        bookmark.setColorFilter(res.getColor(warm ? R.color.np_paper_warm_tab : R.color.np_paper_white_tab));
+        bookmark.setColorFilter(res.getColor(EditorStylePrefs.paperTabRes(paper)));
         mText.setTextColor(ink);
         // 提示语跟随纸面墨色取半透明值，确保白纸、暖纸与深浅模式下均协调清晰。
         mText.setHintTextColor(Color.argb(0x73, Color.red(ink), Color.green(ink), Color.blue(ink)));
         mText.setRuleColor(lines);
+        mText.setMarginAccentColor(res.getColor(R.color.np_rule_margin_accent));
+        mText.setRuleStyle(rule);
+        mText.setKraftTextureEnabled(EditorStylePrefs.PAPER_KRAFT.equals(paper), ThemeHelper.isNight(this));
+    }
+
+    // 弹出原生底部样式面板，实时切换 6 种信纸与 8 种横线/格纹，不写库也不丢编辑态。
+    private void showStyleSheet() {
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        View content = getLayoutInflater().inflate(R.layout.dialog_editor_style, null);
+        dialog.setContentView(content);
+        dialog.setCanceledOnTouchOutside(true);
+
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            WindowManager.LayoutParams lp = window.getAttributes();
+            lp.width = WindowManager.LayoutParams.MATCH_PARENT;
+            lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
+            lp.gravity = Gravity.BOTTOM;
+            lp.dimAmount = 0.25f;
+            window.setAttributes(lp);
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+
+        final LinearLayout paperRow = content.findViewById(R.id.style_paper_row);
+        final LinearLayout ruleRow1 = content.findViewById(R.id.style_rule_row_1);
+        final LinearLayout ruleRow2 = content.findViewById(R.id.style_rule_row_2);
+
+        final Runnable refreshSheet = new Runnable() {
+            @Override
+            public void run() {
+                populatePaperRow(paperRow, this);
+                populateRuleRows(ruleRow1, ruleRow2, this);
+            }
+        };
+        refreshSheet.run();
+        dialog.show();
+    }
+
+    private void populatePaperRow(LinearLayout container, Runnable refresh) {
+        container.removeAllViews();
+        String current = EditorStylePrefs.getPaperStyle(this);
+        float density = getResources().getDisplayMetrics().density;
+        int accent = getResources().getColor(R.color.np_accent);
+        int textPrimary = getResources().getColor(R.color.np_text_primary);
+        int textSecondary = getResources().getColor(R.color.np_text_secondary);
+
+        for (final String paper : EditorStylePrefs.ALL_PAPERS) {
+            boolean selected = paper.equals(current);
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER_HORIZONTAL);
+            LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(
+                    Math.round(54 * density), ViewGroup.LayoutParams.WRAP_CONTENT);
+            itemLp.setMarginEnd(Math.round(4 * density));
+            item.setLayoutParams(itemLp);
+
+            View swatch = new View(this);
+            int size = Math.round(38 * density);
+            LinearLayout.LayoutParams swatchLp = new LinearLayout.LayoutParams(size, size);
+            swatch.setLayoutParams(swatchLp);
+            GradientDrawable circle = new GradientDrawable();
+            circle.setShape(GradientDrawable.OVAL);
+            circle.setColor(getResources().getColor(EditorStylePrefs.paperColorRes(paper)));
+            circle.setStroke(Math.round((selected ? 2.5f : 1f) * density),
+                    selected ? accent : getResources().getColor(EditorStylePrefs.paperLineRes(paper)));
+            swatch.setBackground(circle);
+
+            TextView label = new TextView(this);
+            label.setText(EditorStylePrefs.paperLabelRes(paper));
+            label.setTextSize(12f);
+            label.setGravity(Gravity.CENTER);
+            label.setTextColor(selected ? textPrimary : textSecondary);
+            LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            labelLp.topMargin = Math.round(6 * density);
+            label.setLayoutParams(labelLp);
+
+            item.addView(swatch);
+            item.addView(label);
+            item.setOnClickListener(v -> {
+                EditorStylePrefs.setPaperStyle(this, paper);
+                applyEditorStyle();
+                refresh.run();
+            });
+            container.addView(item);
+        }
+    }
+
+    private void populateRuleRows(LinearLayout row1, LinearLayout row2, Runnable refresh) {
+        row1.removeAllViews();
+        row2.removeAllViews();
+        String current = EditorStylePrefs.getRuleStyle(this);
+        float density = getResources().getDisplayMetrics().density;
+        int accent = getResources().getColor(R.color.np_accent);
+        int accentSoft = getResources().getColor(R.color.np_accent_soft);
+        int chipBg = getResources().getColor(R.color.np_chip);
+        int textPrimary = getResources().getColor(R.color.np_text_primary);
+        int textSecondary = getResources().getColor(R.color.np_text_secondary);
+
+        for (int i = 0; i < EditorStylePrefs.ALL_RULES.length; i++) {
+            final String rule = EditorStylePrefs.ALL_RULES[i];
+            boolean selected = rule.equals(current);
+            TextView chip = new TextView(this);
+            chip.setText(EditorStylePrefs.ruleLabelRes(rule));
+            chip.setTextSize(13f);
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setPadding(Math.round(8 * density), Math.round(9 * density),
+                    Math.round(8 * density), Math.round(9 * density));
+            chip.setTextColor(selected ? textPrimary : textSecondary);
+
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(12 * density);
+            bg.setColor(selected ? accentSoft : chipBg);
+            bg.setStroke(Math.round((selected ? 1.5f : 0.8f) * density),
+                    selected ? accent : Color.TRANSPARENT);
+            chip.setBackground(bg);
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i % 4 != 3) {
+                lp.setMarginEnd(Math.round(8 * density));
+            }
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(v -> {
+                EditorStylePrefs.setRuleStyle(this, rule);
+                applyEditorStyle();
+                refresh.run();
+            });
+            (i < 4 ? row1 : row2).addView(chip);
+        }
     }
 
     @Override
     public boolean onPrepareOptionsMenu(Menu menu) {
-        // 单选勾选反映已保存的纸张偏好。
-        menu.findItem(ThemeHelper.usesWarmPaper(this) ? R.id.paper_warm : R.id.paper_white)
-                .setChecked(true);
+        // 兼容旧版白纸/暖纸单选子菜单勾选状态。
+        String paper = EditorStylePrefs.getPaperStyle(this);
+        MenuItem warmItem = menu.findItem(R.id.paper_warm);
+        MenuItem whiteItem = menu.findItem(R.id.paper_white);
+        if (warmItem != null && whiteItem != null) {
+            if (EditorStylePrefs.PAPER_WARM.equals(paper)) {
+                warmItem.setChecked(true);
+            } else if (EditorStylePrefs.PAPER_WHITE.equals(paper)) {
+                whiteItem.setChecked(true);
+            }
+        }
         // 比较当前完整文本与载入/初始文本，无论标题行还是正文改动都会显示“撤销修改”。
         String baseline = mLoadedEditorText != null ? mLoadedEditorText : "";
         String originalText = mOriginalContent != null
@@ -639,11 +934,17 @@ public class NoteEditor extends Activity {
     public boolean onOptionsItemSelected(MenuItem item) {
         // Handle all of the possible menu actions.
         int id = item.getItemId();
+        if (id == R.id.menu_style) {
+            // 打开底部样式面板，实时切换多种信纸与横线/格纹。
+            showStyleSheet();
+            return true;
+        }
         if (id == R.id.paper_white || id == R.id.paper_warm) {
-            // 外观选择只更新偏好和控件颜色，保留光标与滚动位置。
-            boolean warm = id == R.id.paper_warm;
-            ThemeHelper.setWarmPaper(this, warm);
-            applyPaper(warm);
+            // 兼容既有白纸/暖纸快捷项与测试：只更新偏好和控件颜色，保留光标与滚动位置。
+            String paper = id == R.id.paper_warm
+                    ? EditorStylePrefs.PAPER_WARM : EditorStylePrefs.PAPER_WHITE;
+            EditorStylePrefs.setPaperStyle(this, paper);
+            applyEditorStyle();
             item.setChecked(true);
             return true;
         }

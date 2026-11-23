@@ -70,11 +70,19 @@ final class ThemeHelper {
 
     /** 所有笔记共用纸张选择，首次打开使用白纸。 */
     static boolean usesWarmPaper(Context context) {
+        String paper = prefs(context).getString(EditorStylePrefs.KEY_PAPER_STYLE, null);
+        if (paper != null) {
+            return EditorStylePrefs.PAPER_WARM.equals(paper);
+        }
         return prefs(context).getBoolean(KEY_WARM_PAPER, false);
     }
 
     static void setWarmPaper(Context context, boolean warm) {
-        prefs(context).edit().putBoolean(KEY_WARM_PAPER, warm).apply();
+        prefs(context).edit()
+                .putBoolean(KEY_WARM_PAPER, warm)
+                .putString(EditorStylePrefs.KEY_PAPER_STYLE,
+                        warm ? EditorStylePrefs.PAPER_WARM : EditorStylePrefs.PAPER_WHITE)
+                .apply();
     }
 
     /** 读取当前语言设置，默认跟随系统。 */

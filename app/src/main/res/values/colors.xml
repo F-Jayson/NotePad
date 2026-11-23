@@ -37,7 +37,7 @@
     <color name="np_surface">#FFFDFEFE</color>
     <color name="np_chip">#0F16302C</color>
 
-    <!-- 浅色编辑器采用雾蓝底色，暖纸留一点米色便于辨别。 -->
+    <!-- 浅色编辑器六种信纸配色与页边线点缀色。 -->
     <color name="np_editor_background">#FFF2F7F8</color>
     <color name="np_editor_ink">#FF182F3C</color>
     <color name="np_paper_white">#FFFFFFFF</color>
@@ -47,6 +47,24 @@
     <color name="np_editor_line">#FFD9E4E7</color>
     <color name="np_paper_white_tab">#FF90C8C2</color>
     <color name="np_paper_warm_tab">#FFD8AE6B</color>
+    <!-- T12 新增：豆沙护眼绿、雾蓝手账纸、樱粉信笺、复古牛皮纸与页边竖栏线。 -->
+    <color name="np_paper_sage">#FFF2F8F3</color>
+    <color name="np_paper_sage_ink">#FF1E3A2F</color>
+    <color name="np_paper_sage_line">#FFD3E5D8</color>
+    <color name="np_paper_sage_tab">#FF6AB58E</color>
+    <color name="np_paper_sky">#FFF1F7FD</color>
+    <color name="np_paper_sky_ink">#FF1B334D</color>
+    <color name="np_paper_sky_line">#FFD2E2F2</color>
+    <color name="np_paper_sky_tab">#FF6AA8E8</color>
+    <color name="np_paper_blush">#FFFFF5F6</color>
+    <color name="np_paper_blush_ink">#FF472730</color>
+    <color name="np_paper_blush_line">#FFF2D8DD</color>
+    <color name="np_paper_blush_tab">#FFE699AA</color>
+    <color name="np_paper_kraft">#FFF3E6D0</color>
+    <color name="np_paper_kraft_ink">#FF3E2C1E</color>
+    <color name="np_paper_kraft_line">#FFD9C3A3</color>
+    <color name="np_paper_kraft_tab">#FFB6824C</color>
+    <color name="np_rule_margin_accent">#66D97272</color>
 
     <!-- 应用自适应图标底色，与上传图标的薄荷绿底面一致，用于无黑边/白边铺满裁切区域。 -->
     <color name="ic_launcher_background">#FFCFF4F3</color>

@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 纸张和保存在顶栏，撤销和删除从更多菜单进入。 -->
+<!-- 样式与保存在顶栏，白纸/暖纸快捷项、撤销和删除收纳在更多菜单中以兼容既有测试与入口。 -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/menu_style"
+          android:title="@string/menu_style"
+          android:showAsAction="always" />
+    <item android:id="@+id/menu_save"
+          android:icon="@drawable/ic_np_check"
+          android:alphabeticShortcut='s'
+          android:title="@string/menu_save"
+          android:showAsAction="always" />
     <item android:id="@+id/menu_paper"
           android:title="@string/menu_paper"
-          android:showAsAction="always">
+          android:showAsAction="never">
         <menu>
             <group android:checkableBehavior="single">
                 <item android:id="@+id/paper_white" android:title="@string/paper_white" />
@@ -11,11 +19,6 @@
             </group>
         </menu>
     </item>
-    <item android:id="@+id/menu_save"
-          android:icon="@drawable/ic_np_check"
-          android:alphabeticShortcut='s'
-          android:title="@string/menu_save"
-          android:showAsAction="always" />
     <item android:id="@+id/menu_revert"
           android:icon="@drawable/ic_np_undo"
           android:title="@string/menu_revert"
