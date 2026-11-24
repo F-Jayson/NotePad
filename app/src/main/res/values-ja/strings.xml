@@ -50,7 +50,7 @@
     <string name="menu_paper">用紙</string>
     <string name="menu_style">スタイル</string>
     <string name="style_sheet_title">用紙とレイアウト</string>
-    <string name="style_section_paper">用紙テーマ</string>
+    <string name="style_section_paper">用紙の色</string>
     <string name="style_section_rule">罫線・グリッド</string>
     <string name="paper_white">白紙</string>
     <string name="paper_warm">クリーム</string>

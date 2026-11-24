@@ -332,13 +332,8 @@ public class NoteEditor extends Activity {
                 int first = layout.getLineForVertical(top - paddingTop);
                 int last = layout.getLineForVertical(bottom - paddingTop);
                 int firstLineEnd = findFirstLineEnd(getText());
-                // 仅当末两行均为正文时复用实际基线差，避免第一行标题高度撑大下方网格与空白行距。
-                int step = getLineHeight();
-                if (last > 0 && !isTitleLine(layout, last, firstLineEnd)
-                        && !isTitleLine(layout, last - 1, firstLineEnd)) {
-                    step = layout.getLineBaseline(last) - layout.getLineBaseline(last - 1);
-                }
-                step = Math.max(1, step);
+                int step = bodyRuleStep(layout, firstLineEnd);
+                float[] ruleYs = contentRuleYs(layout, firstLineEnd, step);
 
                 canvas.save();
                 canvas.clipRect(left, top, right, bottom);
@@ -351,12 +346,8 @@ public class NoteEditor extends Activity {
                 }
 
                 float ruleY = 0f;
-                for (int line = first; line <= last; line++) {
-                    // 放大的标题行需要避开字母下行部，正文行仍沿用固定基线间距。
-                    float gap = isTitleLine(layout, line, firstLineEnd)
-                            ? Math.max(baselineGap, layout.getLineDescent(line))
-                            : baselineGap;
-                    ruleY = paddingTop + layout.getLineBaseline(line) + gap;
+                for (int line = first; line <= last && line < ruleYs.length; line++) {
+                    ruleY = ruleYs[line];
                     drawSingleRuleRow(canvas, left, right, ruleY, step);
                 }
                 if (last == layout.getLineCount() - 1) {
@@ -378,6 +369,51 @@ public class NoteEditor extends Activity {
 
             // Finishes up by calling the parent method
             super.onDraw(canvas);
+        }
+
+        /**
+         * 正文行距。不用标题行的基线差，否则放大后的标题会把下面的格子撑开。
+         */
+        private int bodyRuleStep(Layout layout, int firstLineEnd) {
+            int last = layout.getLineCount() - 1;
+            int step = getLineHeight();
+            if (last > 0 && !isTitleLine(layout, last, firstLineEnd)
+                    && !isTitleLine(layout, last - 1, firstLineEnd)) {
+                step = layout.getLineBaseline(last) - layout.getLineBaseline(last - 1);
+            }
+            return Math.max(1, step);
+        }
+
+        /**
+         * 每行横线的纵坐标。标题字号更大，若只把标题线向下挪、正文线仍贴着较小的固定间隙，
+         * 标题和下一行之间的间距就会被压短。这里按各行自己的下伸部取位置，并保证相邻横线
+         * 至少隔一个正文行距。
+         */
+        /** 当前排版下各行横线的纵坐标，测试用来核对标题后的行距没有被压短。 */
+        float[] drawnContentRuleYs() {
+            Layout layout = getLayout();
+            if (layout == null) {
+                return new float[0];
+            }
+            int firstLineEnd = findFirstLineEnd(getText());
+            return contentRuleYs(layout, firstLineEnd, bodyRuleStep(layout, firstLineEnd));
+        }
+
+        float[] contentRuleYs(Layout layout, int firstLineEnd, int step) {
+            int count = layout.getLineCount();
+            float[] ys = new float[count];
+            float previous = -100000f;
+            int paddingTop = getExtendedPaddingTop();
+            for (int line = 0; line < count; line++) {
+                float gap = Math.max(baselineGap, layout.getLineDescent(line));
+                float y = paddingTop + layout.getLineBaseline(line) + gap;
+                if (y < previous + step) {
+                    y = previous + step;
+                }
+                ys[line] = y;
+                previous = y;
+            }
+            return ys;
         }
 
         private void drawSingleRuleRow(Canvas canvas, int left, int right, float y, int step) {

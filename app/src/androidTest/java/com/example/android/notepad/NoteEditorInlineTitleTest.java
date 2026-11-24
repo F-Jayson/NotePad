@@ -118,6 +118,25 @@ public class NoteEditorInlineTitleTest extends ActivityInstrumentationTestCase2<
         }
     }
 
+    /** 标题放大后，它和下一行之间的横线间距不应小于后面两行正文的间距。 */
+    public void testRuleGapAfterTitleMatchesBody() throws Throwable {
+        Uri noteUri = insertSampleNote("Hello", "甲\n乙", 1730000600000L);
+        setActivityIntent(new Intent(Intent.ACTION_EDIT, noteUri));
+
+        NoteEditor activity = getActivity();
+        NoteEditor.LinedEditText editor = activity.findViewById(R.id.note);
+        getInstrumentation().waitForIdleSync();
+        runTestOnUiThread(() -> {
+            assertNotNull(editor.getLayout());
+            assertTrue(editor.getLayout().getLineCount() >= 3);
+            float[] ys = editor.drawnContentRuleYs();
+            float afterTitle = ys[1] - ys[0];
+            float betweenBody = ys[2] - ys[1];
+            assertTrue("标题后横线间距 " + afterTitle + " 不应小于正文行距 " + betweenBody,
+                    afterTitle + 1f >= betweenBody);
+        });
+    }
+
     /** 修改后撤销应留在编辑页，输入框、顶栏和数据库都回到打开时的内容与时间。 */
     public void testRevertRestoresOriginalTitleAndBody() throws Throwable {
         long originalTime = 1730000300000L;

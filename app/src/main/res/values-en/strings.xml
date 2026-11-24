@@ -50,7 +50,7 @@
     <string name="menu_paper">Paper</string>
     <string name="menu_style">Style</string>
     <string name="style_sheet_title">Paper &amp; Layout Style</string>
-    <string name="style_section_paper">Paper theme</string>
+    <string name="style_section_paper">Paper color</string>
     <string name="style_section_rule">Lines &amp; grid</string>
     <string name="paper_white">White</string>
     <string name="paper_warm">Warm</string>

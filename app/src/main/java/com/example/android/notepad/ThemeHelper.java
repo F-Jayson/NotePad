@@ -85,9 +85,9 @@ final class ThemeHelper {
                 .apply();
     }
 
-    /** 读取当前语言设置，默认跟随系统。 */
+    /** 读取当前语言设置。还没选过语言时用简体中文，不跟着英文系统走。 */
     static String getLanguage(Context context) {
-        return prefs(context).getString(KEY_LANGUAGE, LANG_SYSTEM);
+        return prefs(context).getString(KEY_LANGUAGE, LANG_ZH);
     }
 
     /** 保存用户选择的语言编码（system / zh / en / ja）。 */

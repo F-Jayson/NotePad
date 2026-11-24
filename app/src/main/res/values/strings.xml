@@ -76,7 +76,7 @@
     <string name="menu_paper">纸张</string>
     <string name="menu_style">样式</string>
     <string name="style_sheet_title">纸张与排版样式</string>
-    <string name="style_section_paper">信纸材质</string>
+    <string name="style_section_paper">信纸颜色</string>
     <string name="style_section_rule">文字横线与格纹</string>
     <string name="paper_white">白纸</string>
     <string name="paper_warm">暖纸</string>

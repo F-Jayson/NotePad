@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- T12 编辑器底部样式面板：可视化切换信纸材质与文字底部横线/格纹样式。 -->
+<!-- T12 编辑器底部样式面板：可视化切换信纸颜色与文字底部横线/格纹样式。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -81,7 +81,7 @@
                     android:layout_height="wrap_content" />
             </LinearLayout>
 
-            <!-- 信纸材质选择区 -->
+            <!-- 信纸颜色选择区 -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
