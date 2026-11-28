@@ -50,6 +50,7 @@ import android.text.style.StyleSpan;
 import android.util.Log;
 import android.view.ContextMenu;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
@@ -64,6 +65,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.AbsListView;
 import android.widget.AdapterView;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.EditText;
 import android.widget.ImageButton;
@@ -111,6 +113,9 @@ public class NotesList extends ListActivity {
     /** The index of the title column */
     private static final int COLUMN_INDEX_TITLE = 1;
 
+    /** 修改时间列，与 {@link #PROJECTION} 顺序一致。 */
+    private static final int COLUMN_INDEX_MODIFIED = 2;
+
     /** 正文列，与 {@link #PROJECTION} 的顺序一致，供复制纯文本使用。 */
     private static final int COLUMN_INDEX_NOTE = 3;
 
@@ -140,8 +145,10 @@ public class NotesList extends ListActivity {
     private SimpleCursorAdapter adapter;
     private String searchQuery = "";
 
-    // T04 新增的界面控件：顶部栏、搜索框、空状态与新建按钮。
+    // T04 新增的界面控件：顶部栏、滚动遮罩背景、搜索框、空状态与新建按钮。
     private View header;
+    private android.graphics.drawable.Drawable headerScrimBg;
+    private ImageView searchIcon;
     private TextView countView;
     private EditText searchInput;
     private ImageButton searchClear;
@@ -163,10 +170,11 @@ public class NotesList extends ListActivity {
     private int fabBaseMargin;
     private int systemBottomInset;
 
-    // 记录上一次滚动位置，判断上滑隐藏、下滑显示新建按钮。
+    // 记录上一次滚动位置，判断上滑隐藏、下滑显示新建按钮及顶部栏遮罩。
     private int lastFirstVisible;
     private int lastTopOffset;
     private boolean fabHidden;
+    private boolean headerScrolled;
 
     // API 33 以上用于“返回键先清除搜索”的回调，旧系统改由 onBackPressed 处理。
     private Object backCallback;
@@ -212,8 +220,9 @@ public class NotesList extends ListActivity {
          * to be this Activity. The effect is that context menus are enabled for items in the
          * ListView, and the context menu is handled by a method in NotesList.
          */
-        // 长按打开底部操作条，不再使用系统上下文菜单。
+        // 长按触发微触觉反馈并打开底部操作条，不再使用系统上下文菜单。
         getListView().setOnItemLongClickListener((parent, view, position, id) -> {
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
             showNoteActions(position, id);
             return true;
         });
@@ -252,13 +261,29 @@ public class NotesList extends ListActivity {
             @Override
             public void bindView(View view, Context context, Cursor cursor) {
                 super.bindView(view, context, cursor);
-                View dot = view.findViewById(R.id.note_accent);
                 int color = getResources().getColor(colorResForKey(
                         cursor.getString(COLUMN_INDEX_COLOR)));
-                ((GradientDrawable) dot.getBackground().mutate()).setColor(color);
-                View pin = view.findViewById(R.id.note_pin);
                 boolean pinned = cursor.getInt(COLUMN_INDEX_PINNED) == 1;
+                boolean markdown = cursor.getInt(COLUMN_INDEX_MARKDOWN) == 1;
+
+                // 置顶卡片切换微暖青瓷描边背景，普通卡片保持清爽白/暗岩表面。
+                View card = view.findViewById(R.id.note_card);
+                if (card != null) {
+                    card.setBackgroundResource(pinned
+                            ? R.drawable.bg_card_pinned : R.drawable.bg_card);
+                }
+                // 同步着色时间胶囊前的圆点，保留轻量的色彩分类辨识度。
+                View dot = view.findViewById(R.id.note_accent);
+                ((GradientDrawable) dot.getBackground().mutate()).setColor(color);
+
+                ImageView pin = view.findViewById(R.id.note_pin);
                 pin.setVisibility(pinned ? View.VISIBLE : View.GONE);
+                if (pinned) {
+                    pin.setColorFilter(color);
+                }
+
+                // 统计正文中待办事项进度（- [ ] / - [x]），仅在存在待办时展示胶囊。
+                bindTaskAndMarkdownBadges(view, cursor.getString(COLUMN_INDEX_NOTE), markdown);
             }
         };
         // 标题与摘要在搜索时高亮关键词，时间按“今天／昨天／日期”加时分显示。
@@ -266,11 +291,14 @@ public class NotesList extends ListActivity {
             int viewId = view.getId();
             if (viewId == android.R.id.text1) {
                 String title = row.getString(columnIndex);
-                // 正文第一行标题留空时显示“无标题”占位，且不参与搜索词高亮。
+                TextView titleView = (TextView) view;
+                // 正文第一行标题留空时以弱化次要色显示“无标题”占位，与真实标题区分。
                 if (title == null || title.trim().isEmpty()) {
-                    ((TextView) view).setText(R.string.note_untitled);
+                    titleView.setTextColor(getResources().getColor(R.color.np_text_tertiary));
+                    titleView.setText(R.string.note_untitled);
                 } else {
-                    ((TextView) view).setText(highlight(title));
+                    titleView.setTextColor(getResources().getColor(R.color.np_text_primary));
+                    titleView.setText(highlight(title));
                 }
                 return true;
             } else if (viewId == R.id.note_preview) {
@@ -323,6 +351,11 @@ public class NotesList extends ListActivity {
         View root = findViewById(R.id.list_root);
         final ListView listView = getListView();
         header = findViewById(R.id.header);
+        if (header.getBackground() != null) {
+            headerScrimBg = header.getBackground().mutate();
+            headerScrimBg.setAlpha(0);
+        }
+        searchIcon = findViewById(R.id.search_icon);
         countView = findViewById(R.id.header_count);
         searchInput = findViewById(R.id.search_input);
         searchClear = findViewById(R.id.search_clear);
@@ -401,7 +434,13 @@ public class NotesList extends ListActivity {
             }
             return false;
         });
-        searchInput.setOnFocusChangeListener((v, hasFocus) -> updateBackCallback());
+        searchInput.setOnFocusChangeListener((v, hasFocus) -> {
+            if (searchIcon != null) {
+                searchIcon.setColorFilter(getResources().getColor(
+                        hasFocus ? R.color.np_accent : R.color.np_text_tertiary));
+            }
+            updateBackCallback();
+        });
         searchClear.setOnClickListener(v -> searchInput.setText(""));
 
         listView.setOnScrollListener(new AbsListView.OnScrollListener() {
@@ -433,11 +472,24 @@ public class NotesList extends ListActivity {
     }
 
     /**
-     * 滚动时：向下浏览收起新建按钮，回滚时再弹出。
+     * 滚动时：控制顶栏半透明遮罩显隐，向下浏览收起新建按钮，回滚时再弹出。
      */
     private void onListScrolled(AbsListView view, int firstVisible) {
         View first = view.getChildAt(0);
         int top = first == null ? 0 : first.getTop();
+
+        // 离开列表最顶沿后平滑浮现顶栏遮罩与 1dp 底边线，回顶后淡出。
+        boolean scrolled = view.getChildCount() > 0
+                && (firstVisible > 0 || top < view.getPaddingTop() - dp(3));
+        if (scrolled != headerScrolled) {
+            headerScrolled = scrolled;
+            if (headerScrimBg != null) {
+                android.animation.ObjectAnimator.ofInt(
+                        headerScrimBg, "alpha", scrolled ? 255 : 0)
+                        .setDuration(180)
+                        .start();
+            }
+        }
 
         // 同一首行内累计超过阈值才切换，避免轻微抖动导致按钮反复出没。
         int slop = dp(8);
@@ -488,7 +540,7 @@ public class NotesList extends ListActivity {
         recreate();
     }
 
-    /** 展示语言单选对话框，选中不同语言时保存偏好并重建当前 Activity。 */
+    /** 展示统一圆角卡片风格的语言单选对话框，选中不同语言时保存偏好并重建当前 Activity。 */
     private void showLanguageDialog() {
         final String[] codes = {
                 ThemeHelper.LANG_SYSTEM,
@@ -502,38 +554,219 @@ public class NotesList extends ListActivity {
                 getString(R.string.language_en),
                 getString(R.string.language_ja)
         };
-        String current = ThemeHelper.getLanguage(this);
-        int checked = 0;
+        final String current = ThemeHelper.getLanguage(this);
+        final Dialog dialog = new Dialog(this, R.style.Theme_NotePad_Dialog);
+        View content = getLayoutInflater().inflate(R.layout.dialog_language, null);
+        dialog.setContentView(content);
+        dialog.setCanceledOnTouchOutside(true);
+
+        LinearLayout container = content.findViewById(R.id.language_options_container);
+        float density = getResources().getDisplayMetrics().density;
+        int accent = getResources().getColor(R.color.np_accent);
+        int accentSoft = getResources().getColor(R.color.np_accent_soft);
+        int textPrimary = getResources().getColor(R.color.np_text_primary);
+
         for (int i = 0; i < codes.length; i++) {
-            if (codes[i].equals(current)) {
-                checked = i;
-                break;
+            final String code = codes[i];
+            boolean selected = code.equals(current);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(Math.round(14 * density), Math.round(12 * density),
+                    Math.round(14 * density), Math.round(12 * density));
+            if (selected) {
+                GradientDrawable selBg = new GradientDrawable();
+                selBg.setCornerRadius(14 * density);
+                selBg.setColor(accentSoft);
+                selBg.setStroke(Math.round(1.2f * density), accent);
+                row.setBackground(selBg);
+            } else {
+                row.setBackgroundResource(R.drawable.bg_chip_interactive);
             }
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) {
+                rowLp.topMargin = Math.round(8 * density);
+            }
+            row.setLayoutParams(rowLp);
+
+            TextView labelView = new TextView(this);
+            labelView.setText(labels[i]);
+            labelView.setTextSize(15f);
+            labelView.setTextColor(textPrimary);
+            if (selected) {
+                labelView.setTypeface(Typeface.DEFAULT_BOLD);
+            }
+            labelView.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            row.addView(labelView);
+
+            if (selected) {
+                ImageView check = new ImageView(this);
+                int iconSize = Math.round(18 * density);
+                check.setLayoutParams(new LinearLayout.LayoutParams(iconSize, iconSize));
+                check.setImageResource(R.drawable.ic_np_check_white);
+                check.setColorFilter(accent);
+                row.addView(check);
+            }
+
+            row.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                dialog.dismiss();
+                if (!code.equals(ThemeHelper.getLanguage(this))) {
+                    ThemeHelper.setLanguage(this, code);
+                    recreate();
+                }
+            });
+            container.addView(row);
         }
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.language_dialog_title)
-                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
-                    dialog.dismiss();
-                    String chosen = codes[which];
-                    if (!chosen.equals(ThemeHelper.getLanguage(this))) {
-                        ThemeHelper.setLanguage(this, chosen);
-                        recreate();
-                    }
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+
+        content.findViewById(R.id.language_cancel).setOnClickListener(v -> dialog.dismiss());
+        dialog.show();
+        ThemeHelper.constrainDialogWidth(this, dialog);
     }
 
-    /** 顶部“更多”按钮：以弹出菜单展示原有的列表选项菜单。 */
+    /** 顶部“更多”按钮：展示与整体手账一致的「设置与工具」底部抽屉。 */
     private void showMoreMenu(View anchor) {
-        PopupMenu popup = new PopupMenu(this, anchor);
-        Menu menu = popup.getMenu();
-        getMenuInflater().inflate(R.menu.list_options_menu, menu);
-        addListAlternatives(menu);
-        prepareListMenu(menu);
-        // 复用 onOptionsItemSelected，未处理的附加操作由菜单项自带的 Intent 启动。
-        popup.setOnMenuItemClickListener(this::onOptionsItemSelected);
-        popup.show();
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        View content = getLayoutInflater().inflate(R.layout.dialog_list_more, null);
+        dialog.setContentView(content);
+        dialog.setCanceledOnTouchOutside(true);
+        ThemeHelper.setupBottomSheetWindow(this, dialog, content);
+
+        View addCard = content.findViewById(R.id.more_action_add);
+        View pasteCard = content.findViewById(R.id.more_action_paste);
+        ClipboardManager clipboard = (ClipboardManager)
+                getSystemService(Context.CLIPBOARD_SERVICE);
+        boolean canPaste = clipboard != null && clipboard.hasPrimaryClip();
+        pasteCard.setEnabled(canPaste);
+        pasteCard.setAlpha(canPaste ? 1f : 0.42f);
+
+        addCard.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            dialog.dismiss();
+            createNote();
+        });
+        pasteCard.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            dialog.dismiss();
+            startActivity(new Intent(Intent.ACTION_PASTE, getIntent().getData()));
+        });
+
+        // 外观模式三段式分段控制：跟随系统 / 浅色 / 深色
+        int currentMode = ThemeHelper.getMode(this);
+        float density = getResources().getDisplayMetrics().density;
+        TextView sysTab = content.findViewById(R.id.more_theme_system);
+        TextView lightTab = content.findViewById(R.id.more_theme_light);
+        TextView darkTab = content.findViewById(R.id.more_theme_dark);
+        styleMoreThemeTab(sysTab, currentMode == ThemeHelper.MODE_SYSTEM, density);
+        styleMoreThemeTab(lightTab, currentMode == ThemeHelper.MODE_LIGHT, density);
+        styleMoreThemeTab(darkTab, currentMode == ThemeHelper.MODE_DARK, density);
+
+        View.OnClickListener modeClick = v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            int targetMode = ThemeHelper.MODE_SYSTEM;
+            if (v.getId() == R.id.more_theme_light) {
+                targetMode = ThemeHelper.MODE_LIGHT;
+            } else if (v.getId() == R.id.more_theme_dark) {
+                targetMode = ThemeHelper.MODE_DARK;
+            }
+            dialog.dismiss();
+            if (targetMode != ThemeHelper.getMode(this)) {
+                boolean nightBefore = ThemeHelper.isNight(this);
+                ThemeHelper.setMode(this, targetMode);
+                boolean nightAfter = targetMode == ThemeHelper.MODE_SYSTEM
+                        ? ThemeHelper.isSystemNight(this)
+                        : targetMode == ThemeHelper.MODE_DARK;
+                if (nightAfter != nightBefore) {
+                    switchThemeFrom(moreButton);
+                }
+            }
+        };
+        sysTab.setOnClickListener(modeClick);
+        lightTab.setOnClickListener(modeClick);
+        darkTab.setOnClickListener(modeClick);
+
+        // 界面语言胶囊展示当前语言，点击后弹出统一圆角语言选择弹窗
+        TextView langValue = content.findViewById(R.id.more_language_value);
+        langValue.setText(currentLanguageLabel());
+        content.findViewById(R.id.more_action_language).setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            dialog.dismiss();
+            showLanguageDialog();
+        });
+
+        // 兼容第三方通过 CATEGORY_ALTERNATIVE 注册的扩展菜单项
+        bindMoreAlternatives(content.findViewById(R.id.more_alternatives_container), dialog);
+        dialog.show();
+    }
+
+    private void styleMoreThemeTab(TextView tab, boolean active, float density) {
+        if (tab == null) {
+            return;
+        }
+        if (active) {
+            GradientDrawable activeBg = new GradientDrawable();
+            activeBg.setCornerRadius(11 * density);
+            activeBg.setColor(getResources().getColor(R.color.np_surface));
+            activeBg.setStroke(Math.max(1, Math.round(0.8f * density)),
+                    getResources().getColor(R.color.np_glass_stroke));
+            tab.setBackground(activeBg);
+            tab.setTextColor(getResources().getColor(R.color.np_accent));
+        } else {
+            tab.setBackgroundColor(Color.TRANSPARENT);
+            tab.setTextColor(getResources().getColor(R.color.np_text_secondary));
+        }
+    }
+
+    private String currentLanguageLabel() {
+        String code = ThemeHelper.getLanguage(this);
+        if (ThemeHelper.LANG_ZH.equals(code)) return getString(R.string.language_zh);
+        if (ThemeHelper.LANG_EN.equals(code)) return getString(R.string.language_en);
+        if (ThemeHelper.LANG_JA.equals(code)) return getString(R.string.language_ja);
+        return getString(R.string.language_follow_system);
+    }
+
+    private void bindMoreAlternatives(LinearLayout container, Dialog dialog) {
+        if (container == null) {
+            return;
+        }
+        container.removeAllViews();
+        PopupMenu probe = new PopupMenu(this, moreButton);
+        Menu probeMenu = probe.getMenu();
+        addListAlternatives(probeMenu);
+        if (probeMenu.size() == 0) {
+            container.setVisibility(View.GONE);
+            return;
+        }
+        container.setVisibility(View.VISIBLE);
+        float density = getResources().getDisplayMetrics().density;
+        for (int i = 0; i < probeMenu.size(); i++) {
+            final MenuItem item = probeMenu.getItem(i);
+            TextView row = new TextView(this);
+            row.setText(item.getTitle());
+            row.setTextSize(14f);
+            row.setTypeface(Typeface.DEFAULT_BOLD);
+            row.setTextColor(getResources().getColor(R.color.np_text_primary));
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackgroundResource(R.drawable.bg_chip_interactive);
+            row.setPadding(Math.round(14 * density), Math.round(12 * density),
+                    Math.round(14 * density), Math.round(12 * density));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = Math.round(8 * density);
+            row.setLayoutParams(lp);
+            row.setOnClickListener(v -> {
+                dialog.dismiss();
+                if (item.getIntent() != null) {
+                    startActivity(item.getIntent());
+                } else {
+                    onOptionsItemSelected(item);
+                }
+            });
+            container.addView(row);
+        }
     }
 
     /** 新建入口：右下角按钮和菜单中的“新建笔记”共用。 */
@@ -674,6 +907,12 @@ public class NotesList extends ListActivity {
         String plainTitle = title == null ? "" : WHITESPACE.matcher(title).replaceAll(" ").trim();
         if (!plainTitle.isEmpty() && text.startsWith(plainTitle)) {
             text = text.substring(plainTitle.length()).trim();
+        }
+        // 非搜索态且未开 Markdown 时，将待办源码方括号优雅展示为 ☐ / ☑，搜索态保留原字以免下标偏移。
+        if (!markdown && !isSearching() && !text.isEmpty()) {
+            text = text.replace("- [ ] ", "☐ ")
+                    .replace("- [x] ", "☑ ")
+                    .replace("- [X] ", "☑ ");
         }
         if (isSearching() && !text.isEmpty()) {
             int index = text.toLowerCase(Locale.ROOT)
@@ -1095,16 +1334,97 @@ public class NotesList extends ListActivity {
         return R.color.np_tag_mint;
     }
 
+    /** 返回五种卡片色点对应的多语言名称资源，供无障碍朗读使用。 */
+    static int colorLabelResForKey(String key) {
+        String normalized = normalizeColorKey(key);
+        if ("sky".equals(normalized)) return R.string.color_sky;
+        if ("lavender".equals(normalized)) return R.string.color_lavender;
+        if ("peach".equals(normalized)) return R.string.color_peach;
+        if ("lemon".equals(normalized)) return R.string.color_lemon;
+        return R.string.color_mint;
+    }
+
+    /**
+     * 解析正文前段的待办事项（- [ ] / - [x]）完成进度及 Markdown 开启状态，更新卡片底部微徽标。
+     */
+    private void bindTaskAndMarkdownBadges(View cardRoot, String note, boolean markdown) {
+        View taskChip = cardRoot.findViewById(R.id.note_task_chip);
+        View mdBadge = cardRoot.findViewById(R.id.note_md_badge);
+        if (mdBadge != null) {
+            mdBadge.setVisibility(markdown ? View.VISIBLE : View.GONE);
+        }
+        if (taskChip == null) {
+            return;
+        }
+        int total = 0;
+        int done = 0;
+        if (note != null && !note.isEmpty()) {
+            int limit = Math.min(note.length(), PREVIEW_SOURCE_LIMIT);
+            int lineStart = 0;
+            while (lineStart < limit) {
+                int lineEnd = note.indexOf('\n', lineStart);
+                if (lineEnd < 0 || lineEnd > limit) {
+                    lineEnd = limit;
+                }
+                if (lineEnd - lineStart >= 6) {
+                    if (note.startsWith("- [ ] ", lineStart)) {
+                        total++;
+                    } else if (note.startsWith("- [x] ", lineStart)
+                            || note.startsWith("- [X] ", lineStart)) {
+                        total++;
+                        done++;
+                    }
+                }
+                lineStart = lineEnd + 1;
+            }
+        }
+        if (total <= 0) {
+            taskChip.setVisibility(View.GONE);
+            return;
+        }
+        taskChip.setVisibility(View.VISIBLE);
+        boolean allDone = done == total;
+        int tint = getResources().getColor(allDone
+                ? R.color.np_search_mark : R.color.np_text_tertiary);
+        ImageView icon = cardRoot.findViewById(R.id.note_task_icon);
+        TextView text = cardRoot.findViewById(R.id.note_task_text);
+        if (icon != null) {
+            icon.setColorFilter(tint);
+        }
+        if (text != null) {
+            text.setTextColor(tint);
+            text.setText(getString(R.string.note_tasks_progress, done, total));
+        }
+    }
+
+    /** 展示统一的圆角卡片删除确认框，供列表长按删除与编辑页菜单删除共用。 */
+    static void showConfirmDeleteDialog(Context context, String rawTitle, Runnable onConfirm) {
+        final Dialog dialog = new Dialog(context, R.style.Theme_NotePad_Dialog);
+        View content = android.view.LayoutInflater.from(context)
+                .inflate(R.layout.dialog_confirm_delete, null);
+        dialog.setContentView(content);
+        dialog.setCanceledOnTouchOutside(true);
+
+        TextView msg = content.findViewById(R.id.confirm_delete_message);
+        msg.setText(context.getString(R.string.delete_confirm_message,
+                titleForConfirm(context, rawTitle)));
+        content.findViewById(R.id.confirm_delete_cancel)
+                .setOnClickListener(v -> dialog.dismiss());
+        content.findViewById(R.id.confirm_delete_ok).setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            dialog.dismiss();
+            if (onConfirm != null) {
+                onConfirm.run();
+            }
+        });
+        dialog.show();
+        ThemeHelper.constrainDialogWidth(context, dialog);
+    }
+
     /** 删除前确认。确认后按传入的笔记 URI 删除，取消则保持原记录。 */
     private void confirmDelete(Uri noteUri, String title) {
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.delete_confirm_title)
-                .setMessage(getString(R.string.delete_confirm_message,
-                        titleForConfirm(this, title)))
-                .setPositiveButton(R.string.menu_delete, (dialog, which) ->
-                        getContentResolver().delete(noteUri, null, null))
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+        showConfirmDeleteDialog(this, title, () ->
+                getContentResolver().delete(noteUri, null, null));
     }
 
     /** 只写一列，不改修改时间。写完后按当前搜索词刷新列表。 */
@@ -1124,7 +1444,7 @@ public class NotesList extends ListActivity {
 
     /**
      * 长按笔记后的底部操作条：打开、复制正文、置顶、选色、删除。
-     * 改标题仍在编辑页第一行完成。
+     * 采用三列快捷卡片 + 带对勾色点 + 珊瑚红安全删除行，并附带底部抽屉滑入动效。
      */
     private void showNoteActions(int position, long id) {
         Cursor cursor = (Cursor) getListAdapter().getItem(position);
@@ -1134,6 +1454,9 @@ public class NotesList extends ListActivity {
         final Uri noteUri = ContentUris.withAppendedId(getIntent().getData(), id);
         final String title = cursor.getString(COLUMN_INDEX_TITLE);
         final String note = cursor.getString(COLUMN_INDEX_NOTE);
+        final String modifiedLabel = cursor.isNull(COLUMN_INDEX_MODIFIED)
+                ? getString(R.string.note_modified_unknown)
+                : formatModified(cursor.getLong(COLUMN_INDEX_MODIFIED));
         final int[] pinned = { cursor.getInt(COLUMN_INDEX_PINNED) == 1 ? 1 : 0 };
         final String[] colorKey = { normalizeColorKey(cursor.getString(COLUMN_INDEX_COLOR)) };
 
@@ -1142,22 +1465,35 @@ public class NotesList extends ListActivity {
         View content = getLayoutInflater().inflate(R.layout.dialog_note_actions, null);
         dialog.setContentView(content);
         dialog.setCanceledOnTouchOutside(true);
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            WindowManager.LayoutParams params = window.getAttributes();
-            params.width = WindowManager.LayoutParams.MATCH_PARENT;
-            params.height = WindowManager.LayoutParams.WRAP_CONTENT;
-            params.gravity = Gravity.BOTTOM;
-            params.dimAmount = 0.25f;
-            window.setAttributes(params);
-            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-        }
+        ThemeHelper.setupBottomSheetWindow(this, dialog, content);
 
         TextView heading = content.findViewById(R.id.note_action_title);
         heading.setText(titleForConfirm(this, title));
-        TextView pinButton = content.findViewById(R.id.note_action_pin);
-        pinButton.setText(pinned[0] == 1 ? R.string.note_action_unpin : R.string.note_action_pin);
+        TextView subtitle = content.findViewById(R.id.note_action_subtitle);
+        if (subtitle != null) {
+            subtitle.setText(modifiedLabel);
+        }
+
+        View pinCard = content.findViewById(R.id.note_action_pin);
+        TextView pinLabel = content.findViewById(R.id.note_action_pin_label);
+        ImageView pinIcon = content.findViewById(R.id.note_action_pin_icon);
+        Runnable syncPinUi = () -> {
+            boolean isPinned = pinned[0] == 1;
+            if (pinLabel != null) {
+                pinLabel.setText(isPinned
+                        ? R.string.note_action_unpin : R.string.note_action_pin);
+                pinLabel.setTextColor(getResources().getColor(isPinned
+                        ? R.color.np_accent : R.color.np_text_primary));
+            }
+            if (pinIcon != null) {
+                pinIcon.setImageResource(isPinned
+                        ? R.drawable.ic_np_bookmark : R.drawable.ic_np_pin);
+                pinIcon.setColorFilter(getResources().getColor(isPinned
+                        ? R.color.np_accent : R.color.np_text_primary));
+            }
+        };
+        syncPinUi.run();
+
         LinearLayout colorRow = content.findViewById(R.id.note_action_colors);
         bindColorChoices(colorRow, colorKey, noteUri);
 
@@ -1166,6 +1502,7 @@ public class NotesList extends ListActivity {
             startActivity(new Intent(Intent.ACTION_EDIT, noteUri));
         });
         content.findViewById(R.id.note_action_copy).setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             ClipboardManager clipboard = (ClipboardManager)
                     getSystemService(Context.CLIPBOARD_SERVICE);
             clipboard.setPrimaryClip(ClipData.newPlainText("Note",
@@ -1173,11 +1510,11 @@ public class NotesList extends ListActivity {
             Toast.makeText(this, R.string.note_copied, Toast.LENGTH_SHORT).show();
             dialog.dismiss();
         });
-        pinButton.setOnClickListener(v -> {
+        pinCard.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             pinned[0] = pinned[0] == 1 ? 0 : 1;
             writeNoteColumn(noteUri, NotePad.Notes.COLUMN_NAME_PINNED, pinned[0]);
-            pinButton.setText(pinned[0] == 1
-                    ? R.string.note_action_unpin : R.string.note_action_pin);
+            syncPinUi.run();
         });
         content.findViewById(R.id.note_action_delete).setOnClickListener(v -> {
             dialog.dismiss();
@@ -1186,31 +1523,69 @@ public class NotesList extends ListActivity {
         dialog.show();
     }
 
-    /** 五种色点。选中项加描边，写入颜色键，不改修改时间。 */
+    /** 五种色点：44dp 无障碍触控热区 + 中心白色对勾与双层外环，解决同色系描边看不清的问题。 */
     private void bindColorChoices(LinearLayout row, String[] colorKey, Uri noteUri) {
         row.removeAllViews();
         float density = getResources().getDisplayMetrics().density;
-        int size = Math.round(28 * density);
-        int gap = Math.round(10 * density);
-        for (String key : NOTE_COLOR_KEYS) {
+        int touchSize = Math.round(44 * density);
+        int dotSize = Math.round(32 * density);
+        int ringSize = Math.round(40 * density);
+        int checkSize = Math.round(16 * density);
+
+        for (int i = 0; i < NOTE_COLOR_KEYS.length; i++) {
+            final String key = NOTE_COLOR_KEYS[i];
+            boolean selected = key.equals(colorKey[0]);
+            int tagColor = getResources().getColor(colorResForKey(key));
+
+            FrameLayout slot = new FrameLayout(this);
+            LinearLayout.LayoutParams slotLp = new LinearLayout.LayoutParams(
+                    touchSize, touchSize);
+            if (i < NOTE_COLOR_KEYS.length - 1) {
+                slotLp.setMarginEnd(Math.round(8 * density));
+            }
+            slot.setLayoutParams(slotLp);
+            slot.setContentDescription(getString(colorLabelResForKey(key)));
+
+            if (selected) {
+                View ring = new View(this);
+                FrameLayout.LayoutParams ringLp = new FrameLayout.LayoutParams(
+                        ringSize, ringSize, Gravity.CENTER);
+                ring.setLayoutParams(ringLp);
+                GradientDrawable ringShape = new GradientDrawable();
+                ringShape.setShape(GradientDrawable.OVAL);
+                ringShape.setColor(Color.TRANSPARENT);
+                ringShape.setStroke(Math.round(2f * density), tagColor);
+                ring.setBackground(ringShape);
+                slot.addView(ring);
+            }
+
             View dot = new View(this);
+            FrameLayout.LayoutParams dotLp = new FrameLayout.LayoutParams(
+                    dotSize, dotSize, Gravity.CENTER);
+            dot.setLayoutParams(dotLp);
             GradientDrawable shape = new GradientDrawable();
             shape.setShape(GradientDrawable.OVAL);
-            shape.setColor(getResources().getColor(colorResForKey(key)));
-            if (key.equals(colorKey[0])) {
-                shape.setStroke(Math.round(2 * density),
-                        getResources().getColor(R.color.np_accent));
-            }
+            shape.setColor(tagColor);
+            shape.setStroke(Math.round(1f * density), 0x22000000);
             dot.setBackground(shape);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
-            lp.setMarginEnd(gap);
-            dot.setLayoutParams(lp);
-            dot.setOnClickListener(v -> {
+            slot.addView(dot);
+
+            if (selected) {
+                ImageView check = new ImageView(this);
+                FrameLayout.LayoutParams checkLp = new FrameLayout.LayoutParams(
+                        checkSize, checkSize, Gravity.CENTER);
+                check.setLayoutParams(checkLp);
+                check.setImageResource(R.drawable.ic_np_check_white);
+                slot.addView(check);
+            }
+
+            slot.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                 colorKey[0] = key;
                 writeNoteColumn(noteUri, NotePad.Notes.COLUMN_NAME_COLOR, key);
                 bindColorChoices(row, colorKey, noteUri);
             });
-            row.addView(dot);
+            row.addView(slot);
         }
     }
 

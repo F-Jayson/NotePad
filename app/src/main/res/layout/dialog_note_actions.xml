@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 列表长按后的底部操作条：打开、复制正文、置顶、选色和删除。 -->
+<!-- 列表长按后的底部操作面板：一行三列快捷动作卡片（打开、复制、置顶）+ 五色圆点（带对勾选中态）+ 珊瑚红安全删除行。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -8,15 +8,17 @@
     android:paddingStart="20dp"
     android:paddingEnd="20dp"
     android:paddingTop="12dp"
-    android:paddingBottom="22dp">
+    android:paddingBottom="24dp">
 
+    <!-- 顶部圆角拖拽把手 -->
     <View
-        android:layout_width="40dp"
+        android:layout_width="38dp"
         android:layout_height="4dp"
         android:layout_gravity="center_horizontal"
         android:layout_marginBottom="14dp"
-        android:background="@color/np_hairline" />
+        android:background="@drawable/bg_drag_handle" />
 
+    <!-- 当前操作的笔记标题与修改时间副标题 -->
     <TextView
         android:id="@+id/note_action_title"
         android:layout_width="match_parent"
@@ -28,62 +30,155 @@
         android:textStyle="bold" />
 
     <TextView
-        android:id="@+id/note_action_open"
+        android:id="@+id/note_action_subtitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:singleLine="true"
+        android:textColor="@color/np_text_tertiary"
+        android:textSize="12sp" />
+
+    <!-- 一行三列高频快捷卡片：打开、复制正文、置顶/取消置顶 -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
-        android:background="@drawable/bg_chip"
-        android:padding="12dp"
-        android:text="@string/menu_open"
-        android:textColor="@color/np_text_primary"
-        android:textSize="15sp" />
+        android:orientation="horizontal">
 
-    <TextView
-        android:id="@+id/note_action_copy"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/bg_chip"
-        android:padding="12dp"
-        android:text="@string/menu_copy"
-        android:textColor="@color/np_text_primary"
-        android:textSize="15sp" />
+        <LinearLayout
+            android:id="@+id/note_action_open"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@drawable/bg_chip_interactive"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingTop="13dp"
+            android:paddingBottom="12dp">
 
-    <TextView
-        android:id="@+id/note_action_pin"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/bg_chip"
-        android:padding="12dp"
-        android:text="@string/note_action_pin"
-        android:textColor="@color/np_text_primary"
-        android:textSize="15sp" />
+            <ImageView
+                android:layout_width="21dp"
+                android:layout_height="21dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_np_open"
+                android:tint="@color/np_text_primary" />
 
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:singleLine="true"
+                android:text="@string/menu_open"
+                android:textColor="@color/np_text_primary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/note_action_copy"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_chip_interactive"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingTop="13dp"
+            android:paddingBottom="12dp">
+
+            <ImageView
+                android:layout_width="21dp"
+                android:layout_height="21dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_np_copy"
+                android:tint="@color/np_text_primary" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:singleLine="true"
+                android:text="@string/menu_copy"
+                android:textColor="@color/np_text_primary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/note_action_pin"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_chip_interactive"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingTop="13dp"
+            android:paddingBottom="12dp">
+
+            <ImageView
+                android:id="@+id/note_action_pin_icon"
+                android:layout_width="21dp"
+                android:layout_height="21dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_np_pin"
+                android:tint="@color/np_text_primary" />
+
+            <TextView
+                android:id="@+id/note_action_pin_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:singleLine="true"
+                android:text="@string/note_action_pin"
+                android:textColor="@color/np_text_primary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 卡片色标选择区 -->
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="18dp"
         android:text="@string/note_action_color"
         android:textColor="@color/np_text_secondary"
-        android:textSize="13sp" />
+        android:textSize="13sp"
+        android:textStyle="bold" />
 
     <LinearLayout
         android:id="@+id/note_action_colors"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="8dp"
         android:gravity="center_vertical"
         android:orientation="horizontal" />
 
-    <TextView
+    <!-- 独立珊瑚红语义删除行，与上方常规操作拉开安全间距 -->
+    <LinearLayout
         android:id="@+id/note_action_delete"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="46dp"
         android:layout_marginTop="16dp"
-        android:background="@drawable/bg_chip"
-        android:padding="12dp"
-        android:text="@string/menu_delete"
-        android:textColor="@color/np_accent"
-        android:textSize="15sp" />
+        android:background="@drawable/bg_danger_chip"
+        android:gravity="center"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_np_delete"
+            android:tint="@color/np_danger" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="@string/menu_delete"
+            android:textColor="@color/np_danger"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 </LinearLayout>
