@@ -13,6 +13,8 @@ final class EditorStylePrefs {
     private static final String PREFS_NAME = "appearance";
     static final String KEY_PAPER_STYLE = "editor_paper_style";
     static final String KEY_RULE_STYLE = "editor_rule_style";
+    // Markdown 模式独立记忆线格样式（默认无横线），避免代码块或放大标题被正文横线穿过。
+    static final String KEY_MD_RULE_STYLE = "editor_md_rule_style";
     static final String KEY_FONT_FAMILY = "editor_font_family";
     static final String KEY_FONT_SIZE_SP = "editor_font_size_sp";
     static final String KEY_INK_COLOR = "editor_ink_color";
@@ -108,6 +110,32 @@ final class EditorStylePrefs {
         prefs(context).edit().putString(KEY_RULE_STYLE, normalized).apply();
     }
 
+    /** 读取开启 Markdown 时的线格样式，默认无横线以免多字号块级排版被横线穿插。 */
+    static String getMarkdownRuleStyle(Context context) {
+        String saved = prefs(context).getString(KEY_MD_RULE_STYLE, RULE_NONE);
+        return isValidRule(saved) ? saved : RULE_NONE;
+    }
+
+    /** 保存开启 Markdown 时的独立线格样式，不覆盖普通纯文本笔记偏好。 */
+    static void setMarkdownRuleStyle(Context context, String rule) {
+        String normalized = isValidRule(rule) ? rule : RULE_NONE;
+        prefs(context).edit().putString(KEY_MD_RULE_STYLE, normalized).apply();
+    }
+
+    /** 按笔记当前是否开启 Markdown 返回对应线格样式。 */
+    static String getRuleStyleForMode(Context context, boolean markdownEnabled) {
+        return markdownEnabled ? getMarkdownRuleStyle(context) : getRuleStyle(context);
+    }
+
+    /** 按笔记当前是否开启 Markdown 分别保存对应线格样式。 */
+    static void setRuleStyleForMode(Context context, boolean markdownEnabled, String rule) {
+        if (markdownEnabled) {
+            setMarkdownRuleStyle(context, rule);
+        } else {
+            setRuleStyle(context, rule);
+        }
+    }
+
     static String getFontFamily(Context context) {
         String saved = prefs(context).getString(KEY_FONT_FAMILY, FONT_SANS);
         return isValidIn(saved, ALL_FONTS) ? saved : FONT_SANS;
@@ -146,6 +174,20 @@ final class EditorStylePrefs {
     static void setLineSpacing(Context context, String spacing) {
         String normalized = isValidIn(spacing, ALL_SPACINGS) ? spacing : SPACING_NORMAL;
         prefs(context).edit().putString(KEY_LINE_SPACING, normalized).apply();
+    }
+
+    /** 一键将本机纸张与排版样式全部恢复为出厂默认值，不影响笔记正文与 Markdown 列。 */
+    static void resetToDefaults(Context context) {
+        prefs(context).edit()
+                .putString(KEY_PAPER_STYLE, PAPER_WHITE)
+                .putBoolean("warm_paper", false)
+                .putString(KEY_RULE_STYLE, RULE_SOLID)
+                .putString(KEY_MD_RULE_STYLE, RULE_NONE)
+                .putString(KEY_FONT_FAMILY, FONT_SANS)
+                .putInt(KEY_FONT_SIZE_SP, DEFAULT_FONT_SIZE_SP)
+                .putString(KEY_INK_COLOR, INK_AUTO)
+                .putString(KEY_LINE_SPACING, SPACING_NORMAL)
+                .apply();
     }
 
     /** 是否由用户手动开启了 Markdown 语法支持，默认关闭。 */
@@ -213,6 +255,16 @@ final class EditorStylePrefs {
         if (PAPER_BLUSH.equals(paper)) return R.color.np_paper_blush;
         if (PAPER_KRAFT.equals(paper)) return R.color.np_paper_kraft;
         return R.color.np_paper_white;
+    }
+
+    /** 对应信纸在编辑器外框与顶栏的低饱和呼应底色资源 ID，消除冷灰顶栏配暖纸的割裂感。 */
+    static int paperOuterColorRes(String paper) {
+        if (PAPER_WARM.equals(paper)) return R.color.np_paper_warm_outer;
+        if (PAPER_SAGE.equals(paper)) return R.color.np_paper_sage_outer;
+        if (PAPER_SKY.equals(paper)) return R.color.np_paper_sky_outer;
+        if (PAPER_BLUSH.equals(paper)) return R.color.np_paper_blush_outer;
+        if (PAPER_KRAFT.equals(paper)) return R.color.np_paper_kraft_outer;
+        return R.color.np_paper_white_outer;
     }
 
     /** 对应信纸的默认墨色资源 ID。 */

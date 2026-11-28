@@ -8,6 +8,7 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
@@ -16,8 +17,10 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Path;
 import android.graphics.Region;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.os.LocaleList;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -292,6 +295,72 @@ final class ThemeHelper {
 
     private static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    /**
+     * 统一配置贴底抽屉窗口：背景直接延伸至屏幕物理最底沿，避免全面屏手势导航栏处漏出底层内容，
+     * 同时把系统栏底部插槽安全叠加到抽屉根布局下内边距，避免手势横条遮挡按钮。
+     */
+    static void setupBottomSheetWindow(Activity host, Dialog dialog, final View sheetRoot) {
+        Window window = dialog.getWindow();
+        if (window == null) {
+            return;
+        }
+        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        window.setWindowAnimations(R.style.NotePad_BottomSheetAnimation);
+        WindowManager.LayoutParams lp = window.getAttributes();
+        lp.width = WindowManager.LayoutParams.MATCH_PARENT;
+        lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
+        lp.gravity = Gravity.BOTTOM;
+        lp.dimAmount = 0.32f;
+        window.setAttributes(lp);
+        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            window.setNavigationBarColor(host.getResources().getColor(R.color.np_surface));
+            if (!isNight(host) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                View decor = window.getDecorView();
+                decor.setSystemUiVisibility(
+                        decor.getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Api30.setDecorFitsSystemWindows(window, false);
+        }
+        if (sheetRoot != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
+            final int baseBottom = sheetRoot.getPaddingBottom();
+            sheetRoot.setOnApplyWindowInsetsListener((v, insets) -> {
+                v.setPadding(v.getPaddingLeft(), v.getPaddingTop(),
+                        v.getPaddingRight(), baseBottom + insets.getSystemWindowInsetBottom());
+                return insets;
+            });
+        }
+    }
+
+    /**
+     * 将居中圆角弹窗（删除确认、语言选择等）限制在舒适阅读宽度内，防止宽屏过宽或窄屏换行突兀。
+     */
+    static void constrainDialogWidth(Context context, Dialog dialog) {
+        Window window = dialog.getWindow();
+        if (window == null) {
+            return;
+        }
+        float density = context.getResources().getDisplayMetrics().density;
+        int screenW = context.getResources().getDisplayMetrics().widthPixels;
+        int maxW = Math.round(360 * density);
+        WindowManager.LayoutParams lp = window.getAttributes();
+        lp.width = Math.min(maxW, Math.round(screenW * 0.88f));
+        window.setAttributes(lp);
+    }
+
+    /** 隔离 API 30 才有的 Window.setDecorFitsSystemWindows，防止低版本系统类校验告警。 */
+    private static final class Api30 {
+        static void setDecorFitsSystemWindows(Window window, boolean decorFits) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                window.setDecorFitsSystemWindows(decorFits);
+            }
+        }
     }
 
     /**
