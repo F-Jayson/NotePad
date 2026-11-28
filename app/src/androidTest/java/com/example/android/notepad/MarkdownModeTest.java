@@ -18,6 +18,8 @@ public class MarkdownModeTest extends ActivityInstrumentationTestCase2<NoteEdito
     private Context targetContext;
     private Uri testNote;
     private boolean prevMarkdown;
+    private String prevRule;
+    private String prevMdRule;
 
     public MarkdownModeTest() {
         super(NoteEditor.class);
@@ -28,6 +30,8 @@ public class MarkdownModeTest extends ActivityInstrumentationTestCase2<NoteEdito
         super.setUp();
         targetContext = getInstrumentation().getTargetContext();
         prevMarkdown = EditorStylePrefs.isMarkdownEnabled(targetContext);
+        prevRule = EditorStylePrefs.getRuleStyle(targetContext);
+        prevMdRule = EditorStylePrefs.getMarkdownRuleStyle(targetContext);
     }
 
     /** 校验列表摘要剥离常见 Markdown 语法符号后保留纯文字内容。 */
@@ -42,8 +46,10 @@ public class MarkdownModeTest extends ActivityInstrumentationTestCase2<NoteEdito
         assertTrue(stripped.contains("文档"));
     }
 
-    /** 关闭 Markdown 时保持纯文本无语法高亮与格式栏；开启后启用高亮、格式栏与预览，且不改动时间戳。 */
+    /** 关闭 Markdown 时保持纯文本无语法高亮与格式栏且保留细实线；开启后自动切为默认无横线并启用高亮、格式栏与预览，且不改动时间戳。 */
     public void testMarkdownToggleOffVsOn() throws Throwable {
+        EditorStylePrefs.setRuleStyle(targetContext, EditorStylePrefs.RULE_SOLID);
+        EditorStylePrefs.setMarkdownRuleStyle(targetContext, EditorStylePrefs.RULE_NONE);
         long originalTime = 1730002000000L;
         String body = "## 今日计划\n包含 **加粗**、`代码` 和 ~~删除~~\n> 一句摘录\n- [ ] 待办事项";
         ContentValues values = new ContentValues();
@@ -62,8 +68,10 @@ public class MarkdownModeTest extends ActivityInstrumentationTestCase2<NoteEdito
         TextView previewText = activity.findViewById(R.id.markdown_preview);
 
         runTestOnUiThread(() -> {
-            // 关闭态：无 Markdown span，隐藏快捷格式条，无法进入预览态。
+            // 关闭态：无 Markdown span，隐藏快捷格式条，使用普通细实线，无法进入预览态。
             Editable text = editor.getText();
+            NoteEditor.LinedEditText linedEditor = (NoteEditor.LinedEditText) editor;
+            assertEquals(EditorStylePrefs.RULE_SOLID, linedEditor.getRuleStyle());
             assertEquals(0, text.getSpans(0, text.length(), MarkdownStyler.MdSpan.class).length);
             assertEquals(View.GONE, toolbar.getVisibility());
             assertEquals(View.VISIBLE, insertBar.getVisibility());
@@ -71,8 +79,9 @@ public class MarkdownModeTest extends ActivityInstrumentationTestCase2<NoteEdito
             assertFalse(activity.isPreviewMode());
             assertEquals(View.GONE, previewScroll.getVisibility());
 
-            // 手动开启 Markdown：产生实时高亮 span 并显示底部快捷格式条。
+            // 手动开启 Markdown：自动切换为默认无横线，产生实时高亮 span 并显示底部快捷格式条。
             activity.setMarkdownEnabled(true);
+            assertEquals(EditorStylePrefs.RULE_NONE, linedEditor.getRuleStyle());
             assertTrue(text.getSpans(0, text.length(), MarkdownStyler.MdSpan.class).length > 0);
             assertEquals(View.VISIBLE, toolbar.getVisibility());
             assertEquals(View.GONE, insertBar.getVisibility());
@@ -97,8 +106,9 @@ public class MarkdownModeTest extends ActivityInstrumentationTestCase2<NoteEdito
             assertFalse("预览态不应保留 ** 标记", rendered.contains("**"));
             assertTrue("预览态应渲染未勾选待办", rendered.contains("☐"));
 
-            // 再次手动关闭 Markdown：立即退回纯文本编辑态并清理全部 Markdown span。
+            // 再次手动关闭 Markdown：立即退回纯文本编辑态、恢复细实线并清理全部 Markdown span。
             activity.setMarkdownEnabled(false);
+            assertEquals(EditorStylePrefs.RULE_SOLID, linedEditor.getRuleStyle());
             assertFalse(activity.isPreviewMode());
             assertEquals(View.VISIBLE, editor.getVisibility());
             assertEquals(View.GONE, toolbar.getVisibility());
@@ -138,10 +148,12 @@ public class MarkdownModeTest extends ActivityInstrumentationTestCase2<NoteEdito
         runTestOnUiThread(() -> {
             activity.insertTimestamp();
             activity.insertTaskLine();
+            activity.insertBulletLine();
             String text = editor.getText().toString();
             assertTrue(text.startsWith("插入测试\n"));
             assertTrue(text.contains(stamp));
             assertTrue(text.contains("- [ ] "));
+            assertTrue(text.contains("• "));
             assertEquals(0, editor.getText().getSpans(
                     0, text.length(), MarkdownStyler.MdSpan.class).length);
             assertTrue(activity.getWindow().performPanelIdentifierAction(
@@ -164,6 +176,7 @@ public class MarkdownModeTest extends ActivityInstrumentationTestCase2<NoteEdito
                 null, null, null)) {
             assertTrue(cursor.moveToFirst());
             assertTrue(cursor.getString(0).contains("- [ ] "));
+            assertTrue(cursor.getString(0).contains("• "));
             assertTrue(cursor.getString(0).contains(stamp));
             assertTrue(cursor.getLong(1) > originalTime);
             assertEquals(0, cursor.getInt(2));
@@ -172,6 +185,8 @@ public class MarkdownModeTest extends ActivityInstrumentationTestCase2<NoteEdito
 
     /** 阅读态点击待办项应回写源文本（- [ ] -> - [x]），保存后持久化到数据库。 */
     public void testPreviewTaskToggleWritesBackSourceText() throws Throwable {
+        EditorStylePrefs.setRuleStyle(targetContext, EditorStylePrefs.RULE_SOLID);
+        EditorStylePrefs.setMarkdownRuleStyle(targetContext, EditorStylePrefs.RULE_NONE);
         long originalTime = 1730002100000L;
         ContentValues values = new ContentValues();
         values.put(NotePad.Notes.COLUMN_NAME_TITLE, "待办清单");
@@ -182,8 +197,11 @@ public class MarkdownModeTest extends ActivityInstrumentationTestCase2<NoteEdito
         setActivityIntent(new Intent(Intent.ACTION_EDIT, testNote));
 
         NoteEditor activity = getActivity();
+        NoteEditor.LinedEditText editor = activity.findViewById(R.id.note);
         TextView previewText = activity.findViewById(R.id.markdown_preview);
         runTestOnUiThread(() -> {
+            assertEquals("直接打开已开启 Markdown 笔记应默认无横线",
+                    EditorStylePrefs.RULE_NONE, editor.getRuleStyle());
             activity.setPreviewMode(true);
             // 第 0 行为标题，第 1 行为“- [ ] 准备演示样本”。
             activity.toggleTaskLineFromPreview(1);
@@ -215,6 +233,8 @@ public class MarkdownModeTest extends ActivityInstrumentationTestCase2<NoteEdito
         Context context = targetContext;
         Uri noteToDelete = testNote;
         boolean restoreMd = prevMarkdown;
+        String restoreRule = prevRule;
+        String restoreMdRule = prevMdRule;
         Instrumentation runner = getInstrumentation();
         try {
             super.tearDown();
@@ -225,6 +245,8 @@ public class MarkdownModeTest extends ActivityInstrumentationTestCase2<NoteEdito
                     context.getContentResolver().delete(noteToDelete, null, null);
                 }
                 EditorStylePrefs.setMarkdownEnabled(context, restoreMd);
+                EditorStylePrefs.setRuleStyle(context, restoreRule);
+                EditorStylePrefs.setMarkdownRuleStyle(context, restoreMdRule);
             }
         }
     }

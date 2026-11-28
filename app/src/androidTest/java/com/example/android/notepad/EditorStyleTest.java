@@ -17,6 +17,7 @@ public class EditorStyleTest extends ActivityInstrumentationTestCase2<NoteEditor
     private Uri testNote;
     private String prevPaper;
     private String prevRule;
+    private String prevMdRule;
     private String prevFont;
     private int prevSize;
     private String prevInk;
@@ -32,6 +33,7 @@ public class EditorStyleTest extends ActivityInstrumentationTestCase2<NoteEditor
         targetContext = getInstrumentation().getTargetContext();
         prevPaper = EditorStylePrefs.getPaperStyle(targetContext);
         prevRule = EditorStylePrefs.getRuleStyle(targetContext);
+        prevMdRule = EditorStylePrefs.getMarkdownRuleStyle(targetContext);
         prevFont = EditorStylePrefs.getFontFamily(targetContext);
         prevSize = EditorStylePrefs.getFontSizeSp(targetContext);
         prevInk = EditorStylePrefs.getInkColor(targetContext);
@@ -53,6 +55,18 @@ public class EditorStyleTest extends ActivityInstrumentationTestCase2<NoteEditor
         }
         EditorStylePrefs.setRuleStyle(targetContext, "unknown_rule");
         assertEquals(EditorStylePrefs.RULE_SOLID, EditorStylePrefs.getRuleStyle(targetContext));
+
+        // 恢复默认后普通模式保持细实线、Markdown 模式默认无横线，且二者互不覆盖。
+        EditorStylePrefs.resetToDefaults(targetContext);
+        assertEquals(EditorStylePrefs.RULE_SOLID,
+                EditorStylePrefs.getRuleStyleForMode(targetContext, false));
+        assertEquals(EditorStylePrefs.RULE_NONE,
+                EditorStylePrefs.getRuleStyleForMode(targetContext, true));
+        EditorStylePrefs.setRuleStyleForMode(targetContext, true, EditorStylePrefs.RULE_DOT_GRID);
+        assertEquals(EditorStylePrefs.RULE_DOT_GRID,
+                EditorStylePrefs.getRuleStyleForMode(targetContext, true));
+        assertEquals(EditorStylePrefs.RULE_SOLID,
+                EditorStylePrefs.getRuleStyleForMode(targetContext, false));
 
         // T13：字体、字号边界夹紧、墨色与行距持久化检查。
         for (String font : EditorStylePrefs.ALL_FONTS) {
@@ -193,6 +207,7 @@ public class EditorStyleTest extends ActivityInstrumentationTestCase2<NoteEditor
         Uri noteToDelete = testNote;
         String restorePaper = prevPaper;
         String restoreRule = prevRule;
+        String restoreMdRule = prevMdRule;
         String restoreFont = prevFont;
         int restoreSize = prevSize;
         String restoreInk = prevInk;
@@ -208,6 +223,7 @@ public class EditorStyleTest extends ActivityInstrumentationTestCase2<NoteEditor
                 }
                 EditorStylePrefs.setPaperStyle(context, restorePaper);
                 EditorStylePrefs.setRuleStyle(context, restoreRule);
+                EditorStylePrefs.setMarkdownRuleStyle(context, restoreMdRule);
                 EditorStylePrefs.setFontFamily(context, restoreFont);
                 EditorStylePrefs.setFontSizeSp(context, restoreSize);
                 EditorStylePrefs.setInkColor(context, restoreInk);
