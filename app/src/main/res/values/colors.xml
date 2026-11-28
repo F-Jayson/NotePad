@@ -1,66 +1,81 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 浅色模式配色：以薄荷绿和天空蓝为主色，背景偏冷白，卡片为半透明“玻璃”。
+<!-- 浅色模式配色：「青瓷手账」主题——温润米白画布底色、青瓷翠绿强调色与高可读墨色层级。
      深色模式在 values-night/colors.xml 中使用同名颜色覆盖，布局与图形只引用这些名字。 -->
 <resources>
-    <!-- 页面底色与极简点阵手账底纹颜色（去掉彩色渐变，保留克制纸感）。 -->
-    <color name="np_background">#FFF4F6F6</color>
-    <color name="np_pattern_dot">#1D16302C</color>
-    <color name="np_pattern_cross">#2C14B89C</color>
+    <!-- 页面底色与极简点阵手账底纹颜色（温润画布白 + 低对比点阵与青瓷十字刻痕）。 -->
+    <color name="np_background">#FFF5F6F3</color>
+    <color name="np_pattern_dot">#1918302B</color>
+    <color name="np_pattern_cross">#2E0F9D84</color>
 
-    <!-- 文字层级：标题、正文摘要、时间与提示 -->
-    <color name="np_text_primary">#FF16302C</color>
-    <color name="np_text_secondary">#FF56706B</color>
-    <color name="np_text_tertiary">#FF8EA19D</color>
+    <!-- 文字层级：深松墨标题、柔和灰绿摘要、次要辅助说明 -->
+    <color name="np_text_primary">#FF152C28</color>
+    <color name="np_text_secondary">#FF536B66</color>
+    <color name="np_text_tertiary">#FF889C98</color>
 
-    <!-- 强调色，用于新建按钮、主操作按钮、搜索聚焦描边和关键字高亮 -->
-    <color name="np_accent">#FF14B89C</color>
-    <color name="np_accent_soft">#2614B89C</color>
+    <!-- 强调色：温润青瓷绿，兼顾清新质感与浅底文字对比度 -->
+    <color name="np_accent">#FF0F9D84</color>
+    <color name="np_accent_end">#FF0B826D</color>
+    <color name="np_accent_soft">#220F9D84</color>
     <color name="np_on_accent">#FFFFFFFF</color>
-    <color name="np_highlight">#4D14B89C</color>
-    <color name="np_search_mark">#FF0E8F79</color>
+    <color name="np_highlight">#4214B89C</color>
+    <color name="np_search_mark">#FF0A7864</color>
 
-    <!-- 卡片与输入框材质：提高不透明度使卡片像实体便签平置于点阵底纹之上，文字清晰锐利。 -->
-    <color name="np_glass">#F2FFFFFF</color>
-    <color name="np_glass_pressed">#FFFFFFFF</color>
-    <color name="np_glass_stroke">#1C16302C</color>
-    <color name="np_glass_sheen">#80FFFFFF</color>
+    <!-- 破坏性操作（删除）与未保存提醒语义色 -->
+    <color name="np_danger">#FFD64545</color>
+    <color name="np_danger_soft">#16D64545</color>
+    <color name="np_warning">#FFD9822B</color>
+
+    <!-- 卡片与输入框材质：实体便签质感，置顶卡片附带极淡的青瓷暖底与描边区分 -->
+    <color name="np_glass">#FAFFFFFF</color>
+    <color name="np_glass_pinned">#FCF7FBF9</color>
+    <color name="np_glass_pressed">#FFF0F6F4</color>
+    <color name="np_glass_stroke">#18152C28</color>
+    <color name="np_glass_pinned_stroke">#400F9D84</color>
+    <color name="np_glass_sheen">#8CFFFFFF</color>
     <color name="np_glass_sheen_end">#00FFFFFF</color>
     <color name="np_ripple">#180B3D36</color>
-    <color name="np_field">#F2FFFFFF</color>
+    <color name="np_field">#FAFFFFFF</color>
 
-    <!-- 顶部栏在列表滚动后出现的遮罩与分隔线 -->
-    <color name="np_header_scrim_top">#F5F3F8F7</color>
-    <color name="np_header_scrim_bottom">#D9F3F8F7</color>
-    <color name="np_hairline">#1A16302C</color>
+    <!-- 顶部栏在列表滚动后出现的半透明遮罩与细分隔线 -->
+    <color name="np_header_scrim_top">#F7F5F6F3</color>
+    <color name="np_header_scrim_bottom">#ECF5F6F3</color>
+    <color name="np_hairline">#18152C28</color>
 
-    <!-- 弹窗、菜单的实色表面与时间胶囊底色 -->
-    <color name="np_surface">#FFFDFEFE</color>
-    <color name="np_chip">#0F16302C</color>
+    <!-- 弹窗、底部面板的实色表面与胶囊底色 -->
+    <color name="np_surface">#FFFCFCFA</color>
+    <color name="np_chip">#10152C28</color>
+    <color name="np_stats_scrim">#E6FFFFFF</color>
 
-    <!-- 浅色编辑器六种信纸配色与页边线点缀色。 -->
-    <color name="np_editor_background">#FFF2F7F8</color>
+    <!-- 浅色编辑器六种信纸配色、外框氛围底色与页边线点缀色。 -->
+    <color name="np_editor_background">#FFEEF2F1</color>
     <color name="np_editor_ink">#FF182F3C</color>
     <color name="np_paper_white">#FFFFFFFF</color>
+    <color name="np_paper_white_outer">#FFEEF3F2</color>
     <color name="np_paper_warm">#FFFFFAF1</color>
+    <color name="np_paper_warm_outer">#FFF4EDE2</color>
     <color name="np_paper_warm_ink">#FF45392E</color>
     <color name="np_paper_warm_line">#FFE9DDCB</color>
     <color name="np_editor_line">#FFD9E4E7</color>
-    <color name="np_paper_white_tab">#FF90C8C2</color>
+    <color name="np_paper_white_tab">#FF6AB5A8</color>
     <color name="np_paper_warm_tab">#FFD8AE6B</color>
-    <!-- T12 新增：豆沙护眼绿、雾蓝手账纸、樱粉信笺、复古牛皮纸与页边竖栏线。 -->
+    <!-- T12 豆沙护眼绿、雾蓝手账纸、樱粉信笺、复古牛皮纸与对应顶栏氛围色。 -->
     <color name="np_paper_sage">#FFF2F8F3</color>
+    <color name="np_paper_sage_outer">#FFE6EFE8</color>
     <color name="np_paper_sage_ink">#FF1E3A2F</color>
     <color name="np_paper_sage_line">#FFD3E5D8</color>
-    <color name="np_paper_sage_tab">#FF6AB58E</color>
+    <color name="np_paper_sage_tab">#FF5EAD84</color>
     <color name="np_paper_sky">#FFF1F7FD</color>
+    <color name="np_paper_sky_outer">#FFE5EEF7</color>
     <color name="np_paper_sky_ink">#FF1B334D</color>
     <color name="np_paper_sky_line">#FFD2E2F2</color>
-    <color name="np_paper_sky_tab">#FF6AA8E8</color>
+    <color name="np_paper_sky_tab">#FF5C9CE0</color>
     <color name="np_paper_blush">#FFFFF5F6</color>
+    <color name="np_paper_blush_outer">#FFF5E8EA</color>
     <color name="np_paper_blush_ink">#FF472730</color>
     <color name="np_paper_blush_line">#FFF2D8DD</color>
-    <color name="np_paper_blush_tab">#FFE699AA</color>
+    <color name="np_paper_blush_tab">#FFE08B9E</color>
     <color name="np_paper_kraft">#FFF3E6D0</color>
+    <color name="np_paper_kraft_outer">#FFE8D8BE</color>
     <color name="np_paper_kraft_ink">#FF3E2C1E</color>
     <color name="np_paper_kraft_line">#FFD9C3A3</color>
     <color name="np_paper_kraft_tab">#FFB6824C</color>
@@ -74,18 +89,18 @@
     <color name="np_ink_wine">#FF6B2435</color>
     <color name="np_ink_plum">#FF4B326B</color>
 
-    <!-- 应用自适应图标底色，与上传图标的薄荷绿底面一致，用于无黑边/白边铺满裁切区域。 -->
+    <!-- 应用自适应图标底色 -->
     <color name="ic_launcher_background">#FFCFF4F3</color>
 
     <!-- 低版本系统栏图标无法变深时使用的半透明遮罩 -->
     <color name="np_bar_scrim">#33000000</color>
 
-    <!-- 卡片的五种点缀色，按笔记 ID 轮换 -->
-    <color name="np_tag_mint">#FF2EC4A0</color>
-    <color name="np_tag_sky">#FF4AA3F5</color>
-    <color name="np_tag_lavender">#FF9A8CF5</color>
-    <color name="np_tag_peach">#FFFF9C78</color>
-    <color name="np_tag_lemon">#FFF2BE3A</color>
+    <!-- 卡片的五种点缀色 -->
+    <color name="np_tag_mint">#FF1FB596</color>
+    <color name="np_tag_sky">#FF4298F0</color>
+    <color name="np_tag_lavender">#FF8E7FF0</color>
+    <color name="np_tag_peach">#FFF78D68</color>
+    <color name="np_tag_lemon">#FFEAB026</color>
     <array name="np_tags">
         <item>@color/np_tag_mint</item>
         <item>@color/np_tag_sky</item>
