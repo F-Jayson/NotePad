@@ -55,6 +55,11 @@
     <string name="action_theme_light">切换到浅色模式</string>
     <string name="action_more">更多操作</string>
     <string name="menu_follow_system">外观跟随系统</string>
+    <string name="sheet_more_title">设置与工具</string>
+    <string name="theme_section_title">外观模式</string>
+    <string name="theme_mode_system">跟随系统</string>
+    <string name="theme_mode_light">浅色</string>
+    <string name="theme_mode_dark">深色</string>
     <!-- T11 应用内语言切换入口与选项文案。 -->
     <string name="menu_language">语言 / Language</string>
     <string name="language_dialog_title">选择语言</string>
@@ -117,6 +122,7 @@
     <!-- T14 可选 Markdown 语法开关、预览/编辑切换及样式说明。 -->
     <string name="insert_time">时间</string>
     <string name="insert_task">待办</string>
+    <string name="insert_bullet">清单</string>
     <string name="menu_markdown">Markdown 语法</string>
     <string name="menu_preview">预览</string>
     <string name="menu_edit_mode">编辑</string>
@@ -130,8 +136,23 @@
     <!-- T17 长按操作条：置顶、取消置顶和自选色点。 -->
     <string name="note_action_pin">置顶</string>
     <string name="note_action_unpin">取消置顶</string>
-    <string name="note_action_color">颜色</string>
+    <string name="note_action_color">卡片色标</string>
     <string name="note_pinned">已置顶</string>
+    <string name="note_pin_toggled_on">已置顶该笔记</string>
+    <string name="note_pin_toggled_off">已取消置顶</string>
+    <string name="color_mint">薄荷青</string>
+    <string name="color_sky">晴空蓝</string>
+    <string name="color_lavender">雾紫</string>
+    <string name="color_peach">蜜桃粉</string>
+    <string name="color_lemon">暖柠黄</string>
+    <string name="note_tasks_progress">%1$d/%2$d</string>
+    <string name="style_tab_paper">信纸与线格</string>
+    <string name="style_tab_typography">字体与排版</string>
+    <string name="style_reset_default">恢复默认</string>
+    <string name="style_reset_done">已恢复默认排版样式</string>
+    <string name="editor_mode_writing">书写中</string>
+    <string name="editor_mode_preview">阅读预览</string>
+    <string name="button_cancel">取消</string>
     <string name="menu_open">打开</string>
     <string name="menu_revert">撤销修改</string>
     <string name="menu_copy">复制</string>
