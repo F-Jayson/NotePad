@@ -1,14 +1,55 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 顶栏显示当前笔记第一行；空白时由代码写成「无标题」。 -->
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/editor_title"
-    android:layout_width="wrap_content"
+<!-- 编辑器顶栏自定义视图：编辑态安静显示当前笔记修改时间（或新建笔记提示），预览态显示轻量青瓷胶囊；
+     正文上滚越过首行大标题时平滑交叉淡入笔记标题，避免与右下角字数保存状态条重复。 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:ellipsize="end"
-    android:fontFamily="serif"
-    android:gravity="center_vertical"
-    android:maxLines="1"
-    android:text="@string/note_untitled"
-    android:textColor="@color/np_editor_ink"
-    android:textSize="22sp"
-    android:textStyle="bold" />
+    android:paddingEnd="8dp">
+
+    <LinearLayout
+        android:id="@+id/editor_header_meta"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="start|center_vertical"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/editor_header_preview_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="22dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_count_badge"
+            android:gravity="center"
+            android:paddingStart="9dp"
+            android:paddingEnd="9dp"
+            android:singleLine="true"
+            android:text="@string/editor_mode_preview"
+            android:textColor="@color/np_search_mark"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/editor_header_state"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:singleLine="true"
+            android:textColor="@color/np_text_secondary"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/editor_title"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="start|center_vertical"
+        android:maxLines="1"
+        android:text="@string/note_untitled"
+        android:textColor="@color/np_text_primary"
+        android:textSize="17sp"
+        android:textStyle="bold" />
+</FrameLayout>

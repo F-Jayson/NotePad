@@ -1,113 +1,119 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Copyright (C) 2010 The Android Open Source Project
-
-     Licensed under the Apache License, Version 2.0 (the "License");
-     you may not use this file except in compliance with the License.
-     You may obtain a copy of the License at
-  
-          http://www.apache.org/licenses/LICENSE-2.0
-  
-     Unless required by applicable law or agreed to in writing, software
-     distributed under the License is distributed on an "AS IS" BASIS,
-     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     See the License for the specific language governing permissions and
-     limitations under the License.
--->
-<!-- 外层处理系统栏留白，竖向容纳纸张卡片与可选的 Markdown 快捷格式条。 -->
+<!-- 外层处理系统栏留白并随当前信纸材质切换低饱和氛围底色，竖向容纳拟物纸张卡片与同宽悬浮圆角工具坞。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/editor_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/np_editor_background"
     android:fitsSystemWindows="true"
-    android:orientation="vertical"
-    android:background="@color/np_editor_background">
+    android:orientation="vertical">
 
-    <!-- 书签固定在纸面右上角，正文第一行直接作为可编辑标题，整体在一个输入框内滚动。 -->
+    <!-- 书签位于纸面右上角（颜色同步笔记色标，可点按切换置顶），正文第一行直接作为大标题，整体在纸面内滚动。 -->
     <FrameLayout
         android:id="@+id/editor_page"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
         android:layout_marginStart="12dp"
-        android:layout_marginEnd="12dp"
         android:layout_marginTop="4dp"
-        android:layout_marginBottom="10dp"
-        android:background="@drawable/bg_editor_page">
+        android:layout_marginEnd="12dp"
+        android:layout_marginBottom="8dp"
+        android:layout_weight="1"
+        android:background="@drawable/bg_editor_page"
+        android:elevation="2dp">
 
-        <!-- 正文第一行留给标题，换行后为正文；顶部留白避开右上角书签。 -->
+        <!-- 正文第一行留给标题，换行后为正文；底部加大留白避开右下角字数状态胶囊。 -->
         <view
             class="com.example.android.notepad.NoteEditor$LinedEditText"
             android:id="@+id/note"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:background="@android:color/transparent"
-            android:paddingStart="@dimen/np_page_margin"
-            android:paddingEnd="@dimen/np_page_margin"
-            android:paddingTop="28dp"
-            android:paddingBottom="30dp"
-            android:scrollbars="vertical"
             android:fadingEdge="vertical"
             android:gravity="top|start"
             android:hint="@string/editor_inline_title_hint"
-            android:textSize="18sp"
+            android:imeOptions="flagNoExtractUi"
+            android:inputType="textCapSentences|textMultiLine"
             android:lineSpacingExtra="6sp"
+            android:paddingStart="@dimen/np_page_margin"
+            android:paddingTop="28dp"
+            android:paddingEnd="@dimen/np_page_margin"
+            android:paddingBottom="38dp"
+            android:scrollbars="vertical"
             android:textColor="@color/np_editor_ink"
             android:textColorHint="@color/np_text_tertiary"
-            android:inputType="textCapSentences|textMultiLine"
-            android:imeOptions="flagNoExtractUi" />
+            android:textSize="18sp" />
 
-        <!-- T14 Markdown 阅读预览区，仅在用户开启 Markdown 且切换至预览态时显示。 -->
+        <!-- T14 Markdown 阅读预览区：使用随正文内容同步滚动并自动避让块级框线的 LinedPreviewTextView。 -->
         <ScrollView
             android:id="@+id/markdown_preview_scroll"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:visibility="gone"
-            android:scrollbars="vertical">
+            android:scrollbars="vertical"
+            android:visibility="gone">
 
-            <TextView
+            <view
+                class="com.example.android.notepad.NoteEditor$LinedPreviewTextView"
                 android:id="@+id/markdown_preview"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:paddingStart="@dimen/np_page_margin"
-                android:paddingEnd="@dimen/np_page_margin"
-                android:paddingTop="28dp"
-                android:paddingBottom="36dp"
-                android:textSize="18sp"
                 android:lineSpacingExtra="6sp"
+                android:paddingStart="@dimen/np_page_margin"
+                android:paddingTop="28dp"
+                android:paddingEnd="@dimen/np_page_margin"
+                android:paddingBottom="42dp"
                 android:textColor="@color/np_editor_ink"
-                android:textIsSelectable="true" />
+                android:textIsSelectable="true"
+                android:textSize="18sp" />
         </ScrollView>
 
+        <!-- 可交互置顶书签：实心同步笔记色标代表已置顶，开口线框代表未置顶，点按直接切换置顶状态。 -->
         <ImageView
             android:id="@+id/editor_bookmark"
-            android:layout_width="15dp"
-            android:layout_height="27dp"
+            android:layout_width="26dp"
+            android:layout_height="28dp"
             android:layout_gravity="top|end"
-            android:layout_marginEnd="@dimen/np_page_margin"
-            android:importantForAccessibility="no"
+            android:layout_marginEnd="14dp"
+            android:contentDescription="@string/note_action_pin"
+            android:paddingStart="5dp"
+            android:paddingEnd="5dp"
+            android:paddingBottom="4dp"
+            android:scaleType="fitXY"
             android:src="@drawable/ic_np_bookmark" />
 
-        <!-- T13 纸面底沿轻量字数与行数统计条，纯展示不写入数据库。 -->
+        <!-- T13 纸面底沿字数、行数与保存状态胶囊，带半透明底衬避免与长文末行字符相撞。 -->
         <TextView
             android:id="@+id/editor_stats"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|end"
-            android:layout_marginEnd="@dimen/np_page_margin"
-            android:layout_marginBottom="7dp"
-            android:textSize="11sp"
-            android:textColor="@color/np_text_tertiary" />
+            android:layout_marginEnd="14dp"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/bg_stats_pill"
+            android:paddingStart="9dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="9dp"
+            android:paddingBottom="3dp"
+            android:singleLine="true"
+            android:textColor="@color/np_text_tertiary"
+            android:textSize="11sp" />
     </FrameLayout>
 
-    <!-- T14 Markdown 底部快捷格式条，仅在开启 Markdown 且处于编辑态时显示。 -->
+    <!-- T14 Markdown 底部悬浮圆角工具坞：与上方纸张等宽对齐，底色随信纸联动。 -->
     <HorizontalScrollView
         android:id="@+id/markdown_toolbar_scroll"
         android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:visibility="gone"
-        android:background="@color/np_surface"
+        android:layout_height="46dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_toolbar_dock"
+        android:clipToPadding="false"
+        android:fadingEdgeLength="22dp"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:requiresFadingEdge="horizontal"
         android:scrollbars="none"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp">
+        android:visibility="gone">
 
         <LinearLayout
             android:id="@+id/markdown_toolbar"
@@ -117,20 +123,25 @@
             android:orientation="horizontal" />
     </HorizontalScrollView>
 
-    <!-- 未开启 Markdown 时的短插入条，只有当前时间和一行待办。 -->
+    <!-- 未开启 Markdown 时的悬浮圆角实用工具坞：fillViewport 配合等比权重撑满全宽，右侧附带 MD 快捷切换。 -->
     <HorizontalScrollView
         android:id="@+id/insert_toolbar_scroll"
         android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:visibility="gone"
-        android:background="@color/np_surface"
+        android:layout_height="46dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_toolbar_dock"
+        android:clipToPadding="false"
+        android:fillViewport="true"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
         android:scrollbars="none"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp">
+        android:visibility="gone">
 
         <LinearLayout
             android:id="@+id/insert_toolbar"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center_vertical"
             android:orientation="horizontal" />
