@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- API 21+ 置顶卡片圆角水波纹背景。 -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/np_ripple">
+    <item android:drawable="@drawable/bg_card_pinned_shape" />
+    <item android:id="@android:id/mask">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/np_card_radius" />
+            <solid android:color="@android:color/white" />
+        </shape>
+    </item>
+</ripple>

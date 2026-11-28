@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 列表滚动离开顶部后显示的半透明遮罩与底沿 1dp 细分隔线。 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:endColor="@color/np_header_scrim_bottom"
+                android:startColor="@color/np_header_scrim_top" />
+        </shape>
+    </item>
+    <item android:gravity="bottom">
+        <shape android:shape="rectangle">
+            <size android:height="1dp" />
+            <solid android:color="@color/np_hairline" />
+        </shape>
+    </item>
+</layer-list>
