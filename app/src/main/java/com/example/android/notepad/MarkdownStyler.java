@@ -1,12 +1,17 @@
 package com.example.android.notepad;
 
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.text.Editable;
+import android.text.Layout;
 import android.text.Spanned;
 import android.text.style.BackgroundColorSpan;
 import android.text.style.ForegroundColorSpan;
-import android.text.style.QuoteSpan;
+import android.text.style.LeadingMarginSpan;
+import android.text.style.LineBackgroundSpan;
 import android.text.style.RelativeSizeSpan;
 import android.text.style.StrikethroughSpan;
 import android.text.style.StyleSpan;
@@ -58,9 +63,57 @@ final class MarkdownStyler {
     private static final class MdStrikeSpan extends StrikethroughSpan implements MdSpan {
     }
 
-    private static final class MdQuoteSpan extends QuoteSpan implements MdSpan {
+    /** 编辑态代码块整行圆角底衬，消除随字符宽度截断参差不齐的问题。 */
+    private static final class MdCodeBlockSpan implements LineBackgroundSpan, MdSpan {
+        private final int mBgColor;
+        private final RectF mRect = new RectF();
+
+        MdCodeBlockSpan(int bgColor) {
+            mBgColor = bgColor;
+        }
+
+        @Override
+        public void drawBackground(Canvas c, Paint p, int left, int right, int top,
+                int baseline, int bottom, CharSequence text, int start, int end, int lnum) {
+            Paint.Style oldStyle = p.getStyle();
+            int oldColor = p.getColor();
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(mBgColor);
+            mRect.set(left, top + 1f, right, bottom - 1f);
+            c.drawRoundRect(mRect, 6f, 6f, p);
+            p.setStyle(oldStyle);
+            p.setColor(oldColor);
+        }
+    }
+
+    /** 自定义圆角引用竖条，替代原生仅 2px 宽且贴字的 QuoteSpan，兼容 API 19+。 */
+    private static final class MdQuoteSpan implements LeadingMarginSpan, MdSpan {
+        private final int mBarColor;
+        private final RectF mRect = new RectF();
+
         MdQuoteSpan(int color) {
-            super(color);
+            mBarColor = color;
+        }
+
+        @Override
+        public int getLeadingMargin(boolean first) {
+            return 28;
+        }
+
+        @Override
+        public void drawLeadingMargin(Canvas c, Paint p, int x, int dir, int top,
+                int baseline, int bottom, CharSequence text, int start, int end,
+                boolean first, Layout layout) {
+            Paint.Style prevStyle = p.getStyle();
+            int prevColor = p.getColor();
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(mBarColor);
+            float barWidth = 7f;
+            float left = dir >= 0 ? x : x - barWidth;
+            mRect.set(left, top + 4f, left + barWidth, bottom - 4f);
+            c.drawRoundRect(mRect, barWidth * 0.5f, barWidth * 0.5f, p);
+            p.setStyle(prevStyle);
+            p.setColor(prevColor);
         }
     }
 
@@ -100,7 +153,7 @@ final class MarkdownStyler {
         }
 
         int mutedColor = Color.argb(0x88, Color.red(inkColor), Color.green(inkColor), Color.blue(inkColor));
-        int codeBg = Color.argb(0x1C, Color.red(inkColor), Color.green(inkColor), Color.blue(inkColor));
+        int codeBg = Color.argb(0x14, Color.red(inkColor), Color.green(inkColor), Color.blue(inkColor));
         String full = editable.toString();
 
         boolean inCodeFence = false;
@@ -119,7 +172,7 @@ final class MarkdownStyler {
                     setSpan(editable, new MdFontSpan("monospace"), lineStart, lineEnd);
                 } else if (inCodeFence) {
                     setSpan(editable, new MdFontSpan("monospace"), lineStart, lineEnd);
-                    setSpan(editable, new MdBgSpan(codeBg), lineStart, lineEnd);
+                    setSpan(editable, new MdCodeBlockSpan(codeBg), lineStart, lineEnd);
                 } else {
                     styleLine(editable, line, lineStart, lineEnd, accentColor, mutedColor, codeBg);
                 }
