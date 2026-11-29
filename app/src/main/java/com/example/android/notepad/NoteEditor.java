@@ -62,9 +62,11 @@ import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
+import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -73,13 +75,16 @@ import android.view.animation.OvershootInterpolator;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -109,7 +114,8 @@ public class NoteEditor extends Activity {
             NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE,
             NotePad.Notes.COLUMN_NAME_MARKDOWN,
             NotePad.Notes.COLUMN_NAME_PINNED,
-            NotePad.Notes.COLUMN_NAME_COLOR
+            NotePad.Notes.COLUMN_NAME_COLOR,
+            NotePad.Notes.COLUMN_NAME_TYPE
     };
 
     // A label for the saved state of the activity
@@ -140,12 +146,17 @@ public class NoteEditor extends Activity {
     private View mMarkdownToolbarDivider;
     private View mInsertToolbarDivider;
     private TextView mMarkdownActiveToggleChip;
-    // 当前笔记是否启用 Markdown、是否置顶及其色标键，均来自笔记自身列。
+    // 当前笔记是否启用 Markdown、是否置顶、笔记形态（小记/文档）及色标键。
     private boolean mNoteMarkdown;
     private boolean mNotePinned;
+    private int mNoteType = NotePad.Notes.TYPE_QUICK_NOTE;
+    private boolean mIsDocumentMode;
     private String mNoteColor;
     private boolean mPreviewMode;
     private boolean mHandlingAutoContinue;
+    private boolean mApplyingLiveMarkdown;
+    private boolean mUndoAttachedAndLoaded;
+    private int mLastDocCursorLine = -2;
     private int mPendingNewlineIndex = -1;
     private static final Pattern MD_ORDERED_PREFIX = Pattern.compile("^(\\d+)\\.\\s(.*)$");
     private String mOriginalTitle;
@@ -156,7 +167,28 @@ public class NoteEditor extends Activity {
     private View mHeaderMeta;
     private View mHeaderPreviewBadge;
     private TextView mHeaderState;
-    // 记录最近一次载入或保存后的完整输入框文本，用于准确判断用户是否做了改动。
+    // T20 语雀风文档模式控件与撤销重做管理器。
+    private View mDocTopBar;
+    private TextView mDocTopTitle;
+    private ImageButton mDocBtnUndo;
+    private ImageButton mDocBtnRedo;
+    private View mDocTitleContainer;
+    private EditText mDocTitleInput;
+    private View mDocSubToolbarScroll;
+    private LinearLayout mDocSubToolbar;
+    private View mDocBottomDivider;
+    private View mDocBottomBar;
+    private ImageButton mDocToolInsert;
+    private TextView mDocToolHeading;
+    private TextView mDocToolFormat;
+    private ImageButton mDocToolList;
+    private ImageButton mDocToolTask;
+    private ImageButton mDocToolBlock;
+    private ImageButton mDocToolKeyboard;
+    private int mActiveDocSubGroup = -1;
+    private UndoRedoHelper mUndoRedoHelper;
+    // 记录最近一次载入或保存后的标题与输入框文本，用于准确判断用户是否做了改动。
+    private String mLoadedTitle = "";
     private String mLoadedEditorText;
     // 记录已应用的字体、字号、行距和外框氛围色，仅在真实变化时更新，避免切纸张抖动滚动位置。
     private String mAppliedFont;
@@ -229,9 +261,22 @@ public class NoteEditor extends Activity {
         private boolean kraftTextureEnabled;
         private Bitmap grainBitmap;
         private Runnable scrollCallback;
+        private Runnable selectionCallback;
+        private boolean quickModeTaskToggle;
+        private float touchDownX;
+        private float touchDownY;
 
         void setScrollCallback(Runnable callback) {
             scrollCallback = callback;
+        }
+
+        void setSelectionCallback(Runnable callback) {
+            selectionCallback = callback;
+        }
+
+        /** 开启后点按行首复选框区域可直接原地切换待办勾选状态（- [ ] ↔ - [x]）。 */
+        void setQuickModeTaskToggle(boolean enabled) {
+            quickModeTaskToggle = enabled;
         }
 
         @Override
@@ -240,6 +285,56 @@ public class NoteEditor extends Activity {
             if (scrollCallback != null) {
                 scrollCallback.run();
             }
+        }
+
+        @Override
+        protected void onSelectionChanged(int selStart, int selEnd) {
+            super.onSelectionChanged(selStart, selEnd);
+            Editable text = getText();
+            if (quickModeTaskToggle && selStart == selEnd && selStart > 0 && text != null) {
+                int lineStart = selStart;
+                while (lineStart > 0 && text.charAt(lineStart - 1) != '\n') {
+                    lineStart--;
+                }
+                // 光标不得落入图形复选框替换区间内部，自动吸附到方框右侧。
+                if (lineStart + 6 <= text.length() && selStart > lineStart && selStart < lineStart + 6) {
+                    String prefix = text.subSequence(lineStart, lineStart + 6).toString();
+                    if ("- [ ] ".equals(prefix) || "- [x] ".equals(prefix) || "- [X] ".equals(prefix)) {
+                        setSelection(lineStart + 6);
+                        return;
+                    }
+                }
+            }
+            if (selectionCallback != null) {
+                selectionCallback.run();
+            }
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            if (quickModeTaskToggle && getLayout() != null) {
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    touchDownX = event.getX();
+                    touchDownY = event.getY();
+                } else if (action == MotionEvent.ACTION_UP) {
+                    float slop = 12f * density;
+                    float tapX = event.getX();
+                    if (Math.abs(tapX - touchDownX) < slop
+                            && Math.abs(event.getY() - touchDownY) < slop
+                            && tapX <= getCompoundPaddingLeft() + 34f * density) {
+                        Layout layout = getLayout();
+                        int y = (int) (event.getY() - getTotalPaddingTop() + getScrollY());
+                        int line = layout.getLineForVertical(Math.max(0, y));
+                        int lineStart = layout.getLineStart(line);
+                        if (MarkdownStyler.toggleTaskAtLineOffset(getText(), lineStart)) {
+                            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                            return true;
+                        }
+                    }
+                }
+            }
+            return super.onTouchEvent(event);
         }
 
         // This constructor is used by LayoutInflater
@@ -699,10 +794,22 @@ public class NoteEditor extends Activity {
         } else if (Intent.ACTION_INSERT.equals(action)
                 || Intent.ACTION_PASTE.equals(action)) {
 
-            // Sets the Activity state to INSERT, gets the general note URI, and inserts an
-            // empty record in the provider
+            // 新建记录：区分从分流面板传入的「文档」形态与默认（兼容旧测试的小记/内联标题）形态。
             mState = STATE_INSERT;
-            mUri = getContentResolver().insert(intent.getData(), null);
+            int requestedType = intent.getIntExtra(
+                    NotePad.Notes.EXTRA_NOTE_TYPE, NotePad.Notes.TYPE_QUICK_NOTE);
+            ContentValues initValues = null;
+            if (requestedType == NotePad.Notes.TYPE_DOCUMENT) {
+                mNoteType = NotePad.Notes.TYPE_DOCUMENT;
+                mIsDocumentMode = true;
+                mNoteMarkdown = true;
+                initValues = new ContentValues();
+                initValues.put(NotePad.Notes.COLUMN_NAME_TYPE, NotePad.Notes.TYPE_DOCUMENT);
+                initValues.put(NotePad.Notes.COLUMN_NAME_MARKDOWN, 1);
+                initValues.put(NotePad.Notes.COLUMN_NAME_TITLE, "");
+                initValues.put(NotePad.Notes.COLUMN_NAME_NOTE, "");
+            }
+            mUri = getContentResolver().insert(intent.getData(), initValues);
 
             /*
              * If the attempt to insert the new note fails, shuts down this Activity. The
@@ -760,6 +867,7 @@ public class NoteEditor extends Activity {
 
         // Sets the layout for this Activity. See res/layout/note_editor.xml
         setContentView(R.layout.note_editor);
+        setupEditorWindowInsets();
 
         // Gets a handle to the EditText in the the layout.
         mText = findViewById(R.id.note);
@@ -768,13 +876,35 @@ public class NoteEditor extends Activity {
         mPreviewText = findViewById(R.id.markdown_preview);
         mMarkdownToolbarScroll = findViewById(R.id.markdown_toolbar_scroll);
         mInsertToolbarScroll = findViewById(R.id.insert_toolbar_scroll);
+        mDocTopBar = findViewById(R.id.doc_top_bar);
+        mDocTopTitle = findViewById(R.id.doc_top_title);
+        mDocBtnUndo = findViewById(R.id.doc_btn_undo);
+        mDocBtnRedo = findViewById(R.id.doc_btn_redo);
+        mDocTitleContainer = findViewById(R.id.doc_title_container);
+        mDocTitleInput = findViewById(R.id.doc_title_input);
+        mDocSubToolbarScroll = findViewById(R.id.doc_sub_toolbar_scroll);
+        mDocSubToolbar = findViewById(R.id.doc_sub_toolbar);
+        mDocBottomDivider = findViewById(R.id.doc_bottom_divider);
+        mDocBottomBar = findViewById(R.id.doc_bottom_bar);
         if (mPreviewText != null) {
             // 使阅读态中的待办复选框与链接可点击。
             mPreviewText.setMovementMethod(LinkMovementMethod.getInstance());
         }
         if (mText != null) {
             mText.setScrollCallback(this::updateHeaderScrollTransition);
+            mText.setSelectionCallback(() -> {
+                if (mIsDocumentMode) {
+                    refreshDocumentLiveHighlightIfLineChanged();
+                }
+            });
+            mText.setOnFocusChangeListener((v, hasFocus) -> {
+                if (mIsDocumentMode) {
+                    syncDocBottomBarState();
+                    applyMarkdownHighlightIfEnabled(mText.getText());
+                }
+            });
         }
+        setupDocumentChrome();
         if (mPreviewScroll != null) {
             mPreviewScroll.getViewTreeObserver().addOnScrollChangedListener(
                     this::updateHeaderScrollTransition);
@@ -785,15 +915,23 @@ public class NoteEditor extends Activity {
         }
         setupMarkdownToolbar();
         setupInsertToolbar();
-        // 实时为正文第一行施加标题排版；开启 Markdown 时附带轻高亮与列表回车续行。
+        // 实时为正文第一行施加标题排版；开启 Markdown 时附带轻高亮、复选框退格整删与回车续行。
         mText.addTextChangedListener(new TextWatcher() {
+            private int mPendingTaskDeleteStart = -1;
+            private boolean mHandlingTaskDelete;
+
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                if ((mIsDocumentMode || mNoteMarkdown) && !mHandlingAutoContinue && !mHandlingTaskDelete) {
+                    mPendingTaskDeleteStart = MarkdownStyler.findTaskPrefixDeleteStart(
+                            s, start, count, after);
+                }
             }
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
-                if (!mHandlingAutoContinue && count == 1 && start >= 0 && start < s.length()
+                if (!mHandlingAutoContinue && !mHandlingTaskDelete
+                        && count == 1 && start >= 0 && start < s.length()
                         && s.charAt(start) == '\n'
                         && mNoteMarkdown) {
                     mPendingNewlineIndex = start;
@@ -802,13 +940,30 @@ public class NoteEditor extends Activity {
 
             @Override
             public void afterTextChanged(Editable s) {
+                if (mPendingTaskDeleteStart >= 0) {
+                    int delStart = mPendingTaskDeleteStart;
+                    mPendingTaskDeleteStart = -1;
+                    if (delStart + 5 <= s.length()) {
+                        String rest = s.subSequence(delStart, delStart + 5).toString();
+                        if ("- [ ]".equals(rest) || "- [x]".equals(rest) || "- [X]".equals(rest)) {
+                            mHandlingTaskDelete = true;
+                            try {
+                                s.delete(delStart, delStart + 5);
+                            } finally {
+                                mHandlingTaskDelete = false;
+                            }
+                        }
+                    }
+                }
                 if (mPendingNewlineIndex >= 0) {
                     int newlineIdx = mPendingNewlineIndex;
                     mPendingNewlineIndex = -1;
                     tryAutoContinueMarkdownList(s, newlineIdx);
                 }
-                applyFirstLineTitleStyle(s);
-                syncActionBarTitle(s);
+                if (!mIsDocumentMode) {
+                    applyFirstLineTitleStyle(s);
+                    syncActionBarTitle(s);
+                }
                 applyMarkdownHighlightIfEnabled(s);
                 updateStatsBar(s);
             }
@@ -868,41 +1023,70 @@ public class NoteEditor extends Activity {
              * record.
              */
             if (mCursor.moveToFirst()) {
-                mNoteMarkdown = getSavedMarkdown() == 1;
+                mNoteType = getSavedNoteType();
+                mIsDocumentMode = mNoteType == NotePad.Notes.TYPE_DOCUMENT;
+                mNoteMarkdown = mIsDocumentMode || getSavedMarkdown() == 1;
                 mNotePinned = getSavedPinned() == 1;
                 mNoteColor = getSavedColorKey();
                 syncBookmarkAppearance(EditorStylePrefs.getPaperStyle(this));
+                syncDocumentModeChrome();
                 String savedTitle = getSavedNoteTitle();
                 String savedNote = getSavedNoteText();
                 String editorText;
 
-                // Modifies the window title for the Activity according to the current Activity state.
-                if (mState == STATE_EDIT) {
-                    // 早期笔记或首行留空时沿用“无标题”作为窗口标题。
-                    setTitle(TextUtils.isEmpty(savedTitle) ? getText(R.string.note_untitled)
-                            : getString(R.string.title_edit, savedTitle));
-                    // 将库中标题放到正文第一行，换行后接原有正文，统一在单输入框中编辑。
-                    editorText = combineTitleAndNote(savedTitle, savedNote);
-                // Sets the title to "create" for inserts
-                } else if (mState == STATE_INSERT) {
-                    setTitle(getText(R.string.title_create));
-                    // 新建草稿保持空白，让用户直接从第一行开始输入标题。
-                    editorText = "";
-                } else {
-                    editorText = "";
+                if (mUndoRedoHelper != null) {
+                    mUndoRedoHelper.setEnabled(false);
                 }
-
-                /*
-                 * onResume() may have been called after the Activity lost focus (was paused).
-                 * The user was either editing or creating a note when the Activity paused.
-                 * The Activity should re-display the text that had been retrieved previously, but
-                 * it should not move the cursor. This helps the user to continue editing or entering.
-                 */
-                mLoadedEditorText = editorText;
-                mText.setTextKeepState(editorText);
-                applyFirstLineTitleStyle(mText.getText());
-                // 根据游标刚读取出的 mNoteMarkdown 同步纸面线格（开启 Markdown 时默认无横线）与视图状态。
-                applyEditorStyle();
+                if (mIsDocumentMode) {
+                    // 文档模式将标题与正文彻底拆到两个独立输入框，互不挤压或错位。
+                    String docTitle = mState == STATE_INSERT ? "" : savedTitle;
+                    String docBody = mState == STATE_INSERT ? "" : savedNote;
+                    if (mState == STATE_INSERT) {
+                        setTitle(getText(R.string.create_doc_title));
+                    } else {
+                        setTitle(TextUtils.isEmpty(savedTitle)
+                                ? getText(R.string.note_untitled) : savedTitle);
+                    }
+                    mLoadedTitle = docTitle;
+                    mLoadedEditorText = docBody;
+                    if (mDocTitleInput != null && !docTitle.equals(mDocTitleInput.getText().toString())) {
+                        mDocTitleInput.setTextKeepState(docTitle);
+                    }
+                    if (!docBody.equals(mText.getText().toString())) {
+                        mText.setTextKeepState(docBody);
+                    }
+                    editorText = docBody;
+                    if (!mUndoAttachedAndLoaded && mUndoRedoHelper != null) {
+                        mUndoRedoHelper.attach(mDocTitleInput);
+                        mUndoRedoHelper.attach(mText);
+                        mUndoAttachedAndLoaded = true;
+                    }
+                    if (mUndoRedoHelper != null) {
+                        mUndoRedoHelper.setEnabled(true);
+                    }
+                    if (mState == STATE_INSERT && mDocTitleInput != null) {
+                        mDocTitleInput.requestFocus();
+                    }
+                    applyEditorStyle();
+                } else {
+                    // 兼容小记/旧版单输入框逻辑：将标题与正文拼在同一个文本内。
+                    if (mState == STATE_EDIT) {
+                        setTitle(TextUtils.isEmpty(savedTitle) ? getText(R.string.note_untitled)
+                                : getString(R.string.title_edit, savedTitle));
+                        editorText = combineTitleAndNote(savedTitle, savedNote);
+                    } else if (mState == STATE_INSERT) {
+                        setTitle(getText(R.string.title_create));
+                        editorText = "";
+                    } else {
+                        editorText = "";
+                    }
+                    mLoadedTitle = savedTitle;
+                    mLoadedEditorText = editorText;
+                    mText.setTextKeepState(editorText);
+                    applyFirstLineTitleStyle(mText.getText());
+                    // 根据游标刚读取出的 mNoteMarkdown 同步纸面线格（开启 Markdown 时默认无横线）与视图状态。
+                    applyEditorStyle();
+                }
 
                 // 记录首次进入编辑页时的原始标题与正文，供撤销修改完整恢复。
                 if (mOriginalContent == null) {
@@ -965,14 +1149,35 @@ public class NoteEditor extends Activity {
          *
          */
         if (mCursor != null) {
+            boolean originallyEmpty = TextUtils.isEmpty(mOriginalTitle)
+                    && TextUtils.isEmpty(mOriginalContent);
+            if (mIsDocumentMode) {
+                String docTitle = mDocTitleInput != null ? mDocTitleInput.getText().toString() : "";
+                String docBody = mText.getText().toString();
+                boolean bothEmpty = docTitle.trim().isEmpty() && docBody.isEmpty();
+                if (isFinishing() && bothEmpty && (mState == STATE_INSERT || !originallyEmpty)) {
+                    setResult(RESULT_CANCELED);
+                    deleteNote();
+                } else if (mState == STATE_EDIT) {
+                    if (!docTitle.equals(mLoadedTitle) || !docBody.equals(mLoadedEditorText)) {
+                        updateNote(docBody, docTitle);
+                        mLoadedTitle = docTitle;
+                        mLoadedEditorText = docBody;
+                    }
+                } else if (mState == STATE_INSERT && !bothEmpty) {
+                    updateNote(docBody, docTitle);
+                    mLoadedTitle = docTitle;
+                    mLoadedEditorText = docBody;
+                    mState = STATE_EDIT;
+                }
+                return;
+            }
 
             // Get the current note text.
             String text = mText.getText().toString();
             int length = text.length();
 
             // 退出时删除空草稿和被清空的笔记，仅查看已有空笔记时保留原记录。
-            boolean originallyEmpty = TextUtils.isEmpty(mOriginalTitle)
-                    && TextUtils.isEmpty(mOriginalContent);
             if (isFinishing() && length == 0
                     && (mState == STATE_INSERT || !originallyEmpty)) {
                 setResult(RESULT_CANCELED);
@@ -1057,9 +1262,9 @@ public class NoteEditor extends Activity {
         mActionTitle.setText(NotesList.titleForConfirm(this, raw));
     }
 
-    // 为正文第一行维护大号粗体衬线标题样式，并清理从第一行或外部粘贴到正文中的多余样式。
+    // 为正文第一行维护大号粗体衬线标题样式（仅旧模式/小记全屏模式使用；文档模式已有独立标题框）。
     private void applyFirstLineTitleStyle(Editable editable) {
-        if (editable == null) {
+        if (editable == null || mIsDocumentMode) {
             return;
         }
         removeForeignTitleSpans(editable, RelativeSizeSpan.class, mTitleSizeSpan);
@@ -1084,11 +1289,17 @@ public class NoteEditor extends Activity {
         }
     }
 
-    // 刷新纸面底部轻量字数与行数统计胶囊，并同步顶栏安静时间抬头或阅读预览微标签。
+    // 刷新纸面底部轻量字数与行数统计胶囊，并同步顶栏安静时间抬头或文档顶栏标题。
     private void updateStatsBar(CharSequence text) {
         String source = text == null ? "" : text.toString();
         String loaded = mLoadedEditorText == null ? "" : mLoadedEditorText;
-        boolean saved = source.equals(loaded);
+        String docTitle = mDocTitleInput != null ? mDocTitleInput.getText().toString() : "";
+        boolean saved = mIsDocumentMode
+                ? (source.equals(loaded) && docTitle.equals(mLoadedTitle == null ? "" : mLoadedTitle))
+                : source.equals(loaded);
+        if (mDocTopTitle != null && mIsDocumentMode) {
+            mDocTopTitle.setText(NotesList.titleForConfirm(this, docTitle));
+        }
         // 只比较纯文本。换纸、字体和字号不改变这段文字，因此仍显示已保存。
         String status = saved
                 ? getString(R.string.editor_status_saved)
@@ -1132,15 +1343,19 @@ public class NoteEditor extends Activity {
 
     /** 根据当前滚动高度在顶栏「实时状态胶囊」与「笔记标题」之间平滑交叉渐变。 */
     private void updateHeaderScrollTransition() {
-        if (mActionTitle == null || mHeaderMeta == null) {
-            return;
-        }
         int scrollY = (mPreviewMode && mPreviewScroll != null)
                 ? mPreviewScroll.getScrollY()
                 : (mText != null ? mText.getScrollY() : 0);
         float density = getResources().getDisplayMetrics().density;
         float range = Math.max(1f, 32f * density);
         float progress = Math.max(0f, Math.min(1f, scrollY / range));
+        if (mIsDocumentMode && mDocTopTitle != null) {
+            mDocTopTitle.setAlpha(progress);
+            return;
+        }
+        if (mActionTitle == null || mHeaderMeta == null) {
+            return;
+        }
         mActionTitle.setAlpha(progress);
         mActionTitle.setTranslationY((1f - progress) * 4f * density);
         mHeaderMeta.setAlpha(1f - progress);
@@ -1205,17 +1420,29 @@ public class NoteEditor extends Activity {
         }
     }
 
-    // 开启 Markdown 时对正文施加轻量实时高亮，关闭时彻底清理 Markdown span。
+    // 开启 Markdown 时对正文施加轻量实时高亮（文档模式执行行级自动原位预览），关闭时彻底清理。
     private void applyMarkdownHighlightIfEnabled(Editable editable) {
-        if (editable == null) {
+        if (editable == null || mApplyingLiveMarkdown) {
             return;
         }
-        if (mNoteMarkdown) {
-            int ink = mText.getCurrentTextColor();
-            int accent = getResources().getColor(R.color.np_accent);
-            MarkdownStyler.apply(editable, ink, accent);
-        } else {
-            MarkdownStyler.clear(editable);
+        mApplyingLiveMarkdown = true;
+        try {
+            if (mIsDocumentMode) {
+                int ink = mText.getCurrentTextColor();
+                int accent = getResources().getColor(R.color.np_accent);
+                boolean previewAll = !mText.hasFocus();
+                float density = getResources().getDisplayMetrics().density;
+                MarkdownStyler.applyLiveDocument(editable, mText.getSelectionStart(),
+                        mText.getSelectionEnd(), previewAll, ink, accent, density);
+            } else if (mNoteMarkdown) {
+                int ink = mText.getCurrentTextColor();
+                int accent = getResources().getColor(R.color.np_accent);
+                MarkdownStyler.apply(editable, ink, accent);
+            } else {
+                MarkdownStyler.clear(editable);
+            }
+        } finally {
+            mApplyingLiveMarkdown = false;
         }
     }
 
@@ -1228,8 +1455,8 @@ public class NoteEditor extends Activity {
         while (prevStart > 0 && s.charAt(prevStart - 1) != '\n') {
             prevStart--;
         }
-        // 第一行是标题行，不做列表自动续行。
-        if (prevStart == 0) {
+        // 非文档模式下第一行是标题行，不做列表自动续行；文档模式第 0 行即正文。
+        if (!mIsDocumentMode && prevStart == 0) {
             return;
         }
         String prevLine = s.subSequence(prevStart, newlineIdx).toString();
@@ -1477,8 +1704,8 @@ public class NoteEditor extends Activity {
             while (lineStart > 0 && editable.charAt(lineStart - 1) != '\n') {
                 lineStart--;
             }
-            // 若光标仍在第一行标题，自动换行到正文再插入 Markdown 块级前缀。
-            if (lineStart == 0 && NoteEditor.findFirstLineEnd(editable) >= start) {
+            // 旧模式第 0 行为标题，自动换行后再插前缀；文档模式第 0 行即正文。
+            if (!mIsDocumentMode && lineStart == 0 && NoteEditor.findFirstLineEnd(editable) >= start) {
                 int insertAt = NoteEditor.findFirstLineEnd(editable);
                 editable.insert(insertAt, "\n" + token);
                 mText.setSelection(insertAt + 1 + token.length());
@@ -1530,8 +1757,14 @@ public class NoteEditor extends Activity {
         if (mText == null) {
             return;
         }
-        String[] parts = splitTitleAndNote(mText.getText().toString());
-        String plain = NotesList.buildCopyPlainText(parts[0], parts[1]);
+        String plain;
+        if (mIsDocumentMode) {
+            String title = mDocTitleInput != null ? mDocTitleInput.getText().toString() : "";
+            plain = NotesList.buildCopyPlainText(title, mText.getText().toString());
+        } else {
+            String[] parts = splitTitleAndNote(mText.getText().toString());
+            plain = NotesList.buildCopyPlainText(parts[0], parts[1]);
+        }
         if (plain.trim().isEmpty()) {
             Toast.makeText(this, R.string.nothing_to_save, Toast.LENGTH_SHORT).show();
             return;
@@ -1570,7 +1803,7 @@ public class NoteEditor extends Activity {
 
     private void syncMarkdownModeViews() {
         boolean mdEnabled = mNoteMarkdown;
-        boolean showPreview = mdEnabled && mPreviewMode;
+        boolean showPreview = !mIsDocumentMode && mdEnabled && mPreviewMode;
         if (mText != null) {
             mText.setVisibility(showPreview ? View.GONE : View.VISIBLE);
         }
@@ -1578,12 +1811,13 @@ public class NoteEditor extends Activity {
             mPreviewScroll.setVisibility(showPreview ? View.VISIBLE : View.GONE);
         }
         if (mMarkdownToolbarScroll != null) {
-            mMarkdownToolbarScroll.setVisibility(mdEnabled && !showPreview ? View.VISIBLE : View.GONE);
+            mMarkdownToolbarScroll.setVisibility(
+                    !mIsDocumentMode && mdEnabled && !showPreview ? View.VISIBLE : View.GONE);
         }
-        // 没开 Markdown 时只留时间和待办；打开后用上面那条完整格式条。
+        // 没开 Markdown 时只留实用短工具坞；文档模式下底部改由 7 图标工具坞接管。
         if (mInsertToolbarScroll != null) {
-            mInsertToolbarScroll.setVisibility(!mdEnabled && !showPreview
-                    ? View.VISIBLE : View.GONE);
+            mInsertToolbarScroll.setVisibility(
+                    !mIsDocumentMode && !mdEnabled && !showPreview ? View.VISIBLE : View.GONE);
         }
         if (mText != null) {
             updateStatsBar(mText.getText());
@@ -1639,7 +1873,8 @@ public class NoteEditor extends Activity {
         boolean night = ThemeHelper.isNight(this);
 
         int paperColor = res.getColor(EditorStylePrefs.paperColorRes(paper));
-        int outerColor = res.getColor(EditorStylePrefs.paperOuterColorRes(paper));
+        // 语雀风文档模式采用纯净通透的一体式纸面，外框与底栏均柔和贴合信纸颜色。
+        int outerColor = mIsDocumentMode ? paperColor : res.getColor(EditorStylePrefs.paperOuterColorRes(paper));
         int ink = res.getColor(EditorStylePrefs.resolvedInkColorRes(inkKey, paper));
         int lines = res.getColor(EditorStylePrefs.paperLineRes(paper));
         int marginAccent = res.getColor(R.color.np_rule_margin_accent);
@@ -1650,6 +1885,15 @@ public class NoteEditor extends Activity {
             View root = findViewById(R.id.editor_root);
             if (root != null) {
                 root.setBackgroundColor(outerColor);
+            }
+            if (mDocTopBar != null) {
+                mDocTopBar.setBackgroundColor(outerColor);
+            }
+            if (mDocBottomBar != null) {
+                mDocBottomBar.setBackgroundColor(paperColor);
+            }
+            if (mDocSubToolbarScroll != null) {
+                mDocSubToolbarScroll.setBackgroundColor(paperColor);
             }
             ActionBar bar = getActionBar();
             if (bar != null) {
@@ -1667,12 +1911,18 @@ public class NoteEditor extends Activity {
                 } else {
                     window.setNavigationBarColor(outerColor);
                 }
-                if (!night && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (!night && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     View decor = window.getDecorView();
-                    decor.setSystemUiVisibility(
-                            decor.getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+                    int vis = decor.getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        vis |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    }
+                    decor.setSystemUiVisibility(vis);
                 }
             }
+        }
+        if (mDocBottomDivider != null) {
+            mDocBottomDivider.setBackgroundColor(lines);
         }
 
         // 悬浮工具坞背景同步贴合当前信纸色系与边框，消除底部色差断层。
@@ -1700,12 +1950,16 @@ public class NoteEditor extends Activity {
 
         GradientDrawable page = (GradientDrawable) findViewById(R.id.editor_page).getBackground().mutate();
         page.setColor(paperColor);
-        page.setStroke(Math.round(res.getDisplayMetrics().density), lines);
+        page.setStroke(mIsDocumentMode ? 0 : Math.round(res.getDisplayMetrics().density), lines);
         syncBookmarkAppearance(paper);
 
         mText.setTextColor(ink);
         int mutedInk = Color.argb(0x78, Color.red(ink), Color.green(ink), Color.blue(ink));
         mText.setHintTextColor(mutedInk);
+        if (mDocTitleInput != null) {
+            mDocTitleInput.setTextColor(ink);
+            mDocTitleInput.setHintTextColor(Color.argb(0x5A, Color.red(ink), Color.green(ink), Color.blue(ink)));
+        }
         if (mStatsView != null) {
             mStatsView.setTextColor(mutedInk);
             GradientDrawable statsBg = (GradientDrawable) mStatsView.getBackground().mutate();
@@ -1745,6 +1999,8 @@ public class NoteEditor extends Activity {
             renderMarkdownPreview();
         }
         updateStatsBar(mText.getText());
+        syncDocBottomBarState();
+        syncUndoRedoButtons();
     }
 
     // 弹出双栏分段式底部样式面板，支持滑入动效、全面屏底边自适应、一键恢复默认、色块对勾及线格微缩示意。
@@ -2466,6 +2722,16 @@ public class NoteEditor extends Activity {
         return mCursor.getInt(column) == 1 ? 1 : 0;
     }
 
+    // 当前笔记形态：0 小记，1 文档。缺失列或空值时按小记处理以兼容历史数据。
+    private int getSavedNoteType() {
+        int column = mCursor.getColumnIndex(NotePad.Notes.COLUMN_NAME_TYPE);
+        if (column < 0 || mCursor.isNull(column)) {
+            return NotePad.Notes.TYPE_QUICK_NOTE;
+        }
+        return mCursor.getInt(column) == NotePad.Notes.TYPE_DOCUMENT
+                ? NotePad.Notes.TYPE_DOCUMENT : NotePad.Notes.TYPE_QUICK_NOTE;
+    }
+
     // 当前笔记的置顶列。非 1 都视为未置顶。
     private int getSavedPinned() {
         int column = mCursor.getColumnIndex(NotePad.Notes.COLUMN_NAME_PINNED);
@@ -2578,16 +2844,705 @@ public class NoteEditor extends Activity {
         invalidateOptionsMenu();
     }
 
-    /** 编辑页删除前确认，复用与列表页一致的圆角删除确认弹窗。标题取输入框第一行，空白时显示「无标题」。 */
+    /** 编辑页删除前确认，复用与列表页一致的圆角删除确认弹窗。 */
     private void confirmDeleteNote() {
         String rawTitle = "";
-        if (mText != null) {
+        if (mIsDocumentMode && mDocTitleInput != null) {
+            rawTitle = mDocTitleInput.getText().toString();
+        } else if (mText != null) {
             rawTitle = splitTitleAndNote(mText.getText().toString())[0];
         }
         NotesList.showConfirmDeleteDialog(this, rawTitle, () -> {
             deleteNote();
             finish();
         });
+    }
+
+    /** 供自动化测试检查当前编辑器是否处于语雀风文档双区模式。 */
+    boolean isDocumentMode() {
+        return mIsDocumentMode;
+    }
+
+    EditText getDocumentTitleInput() {
+        return mDocTitleInput;
+    }
+
+    UndoRedoHelper getUndoRedoHelper() {
+        return mUndoRedoHelper;
+    }
+
+    // 适配 Android 15+ 全面屏与软键盘高度变化，确保文档底部工具栏与字数胶囊始终不被输入法遮挡。
+    private void setupEditorWindowInsets() {
+        View root = findViewById(R.id.editor_root);
+        if (root == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.KITKAT_WATCH) {
+            return;
+        }
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Api30Insets.applyPadding(v, insets);
+                return android.view.WindowInsets.CONSUMED;
+            }
+            v.setPadding(
+                    insets.getSystemWindowInsetLeft(),
+                    insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(),
+                    insets.getSystemWindowInsetBottom());
+            return insets.consumeSystemWindowInsets();
+        });
+    }
+
+    private static final class Api30Insets {
+        static void applyPadding(View v, android.view.WindowInsets insets) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                android.graphics.Insets barsAndIme = insets.getInsets(
+                        android.view.WindowInsets.Type.systemBars()
+                                | android.view.WindowInsets.Type.ime());
+                v.setPadding(barsAndIme.left, barsAndIme.top,
+                        barsAndIme.right, barsAndIme.bottom);
+            }
+        }
+    }
+
+    // 初始化语雀风文档模式的顶栏、双输入框联动、七图标底栏与段落操作入口。
+    private void setupDocumentChrome() {
+        mUndoRedoHelper = new UndoRedoHelper(this::syncUndoRedoButtons);
+        syncUndoRedoButtons();
+
+        View doneBtn = findViewById(R.id.doc_btn_done);
+        if (doneBtn != null) {
+            doneBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                saveDocumentInPlace();
+            });
+        }
+        if (mDocBtnUndo != null) {
+            mDocBtnUndo.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                if (mUndoRedoHelper != null) mUndoRedoHelper.undo();
+            });
+        }
+        if (mDocBtnRedo != null) {
+            mDocBtnRedo.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                if (mUndoRedoHelper != null) mUndoRedoHelper.redo();
+            });
+        }
+        View docMenuBtn = findViewById(R.id.doc_btn_menu);
+        if (docMenuBtn != null) {
+            docMenuBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                showDocOutlineSheet();
+            });
+        }
+
+        if (mDocTitleInput != null) {
+            mDocTitleInput.setOnEditorActionListener((v, actionId, event) -> {
+                if (mText != null) {
+                    mText.requestFocus();
+                    mText.setSelection(0);
+                    return true;
+                }
+                return false;
+            });
+            mDocTitleInput.setOnKeyListener((v, keyCode, event) -> {
+                if (event.getAction() == KeyEvent.ACTION_DOWN
+                        && keyCode == KeyEvent.KEYCODE_ENTER && mText != null) {
+                    mText.requestFocus();
+                    mText.setSelection(0);
+                    return true;
+                }
+                return false;
+            });
+            mDocTitleInput.setOnFocusChangeListener((v, hasFocus) -> {
+                if (mIsDocumentMode) {
+                    syncDocBottomBarState();
+                }
+            });
+            mDocTitleInput.addTextChangedListener(new TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                }
+
+                @Override
+                public void onTextChanged(CharSequence s, int start, int before, int count) {
+                }
+
+                @Override
+                public void afterTextChanged(Editable s) {
+                    if (mIsDocumentMode && mText != null) {
+                        updateStatsBar(mText.getText());
+                    }
+                }
+            });
+        }
+
+        if (mText != null) {
+            mText.setOnKeyListener((v, keyCode, event) -> {
+                if (mIsDocumentMode && event.getAction() == KeyEvent.ACTION_DOWN
+                        && keyCode == KeyEvent.KEYCODE_DEL
+                        && mText.getSelectionStart() == 0 && mText.getSelectionEnd() == 0
+                        && mDocTitleInput != null) {
+                    mDocTitleInput.requestFocus();
+                    mDocTitleInput.setSelection(mDocTitleInput.getText().length());
+                    return true;
+                }
+                return false;
+            });
+        }
+
+        mDocToolInsert = findViewById(R.id.doc_tool_insert);
+        mDocToolHeading = findViewById(R.id.doc_tool_heading);
+        mDocToolFormat = findViewById(R.id.doc_tool_format);
+        mDocToolList = findViewById(R.id.doc_tool_list);
+        mDocToolTask = findViewById(R.id.doc_tool_task);
+        mDocToolBlock = findViewById(R.id.doc_tool_block);
+        mDocToolKeyboard = findViewById(R.id.doc_tool_keyboard);
+
+        if (mDocToolInsert != null) {
+            mDocToolInsert.setOnClickListener(v -> {
+                if (isTitleFocused()) return;
+                toggleDocSubToolbar(0);
+            });
+        }
+        if (mDocToolHeading != null) {
+            mDocToolHeading.setOnClickListener(v -> {
+                if (isTitleFocused()) return;
+                toggleDocSubToolbar(1);
+            });
+        }
+        if (mDocToolFormat != null) {
+            mDocToolFormat.setOnClickListener(v -> {
+                if (isTitleFocused()) return;
+                toggleDocSubToolbar(2);
+            });
+        }
+        if (mDocToolList != null) {
+            mDocToolList.setOnClickListener(v -> {
+                if (isTitleFocused()) return;
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                toggleDocListPrefix();
+            });
+        }
+        if (mDocToolTask != null) {
+            mDocToolTask.setOnClickListener(v -> {
+                if (isTitleFocused()) return;
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                toggleDocTaskPrefix();
+            });
+        }
+        if (mDocToolBlock != null) {
+            mDocToolBlock.setOnClickListener(v -> {
+                if (isTitleFocused()) return;
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                showDocBlockActionsSheet();
+            });
+        }
+        if (mDocToolKeyboard != null) {
+            mDocToolKeyboard.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                InputMethodManager imm = (InputMethodManager)
+                        getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm == null || mText == null) return;
+                if (mText.hasFocus() || (mDocTitleInput != null && mDocTitleInput.hasFocus())) {
+                    imm.hideSoftInputFromWindow(mText.getWindowToken(), 0);
+                    mText.clearFocus();
+                    if (mDocTitleInput != null) mDocTitleInput.clearFocus();
+                } else {
+                    mText.requestFocus();
+                    imm.showSoftInput(mText, InputMethodManager.SHOW_IMPLICIT);
+                }
+            });
+        }
+    }
+
+    // 根据当前笔记是否为「文档」切换顶栏、标题输入框与底部七图标工具坞可见性。
+    private void syncDocumentModeChrome() {
+        ActionBar bar = getActionBar();
+        if (bar != null) {
+            if (mIsDocumentMode) {
+                bar.hide();
+            } else {
+                bar.show();
+            }
+        }
+        if (mDocTopBar != null) {
+            mDocTopBar.setVisibility(mIsDocumentMode ? View.VISIBLE : View.GONE);
+        }
+        if (mDocTitleContainer != null) {
+            mDocTitleContainer.setVisibility(mIsDocumentMode ? View.VISIBLE : View.GONE);
+        }
+        if (mDocBottomDivider != null) {
+            mDocBottomDivider.setVisibility(mIsDocumentMode ? View.VISIBLE : View.GONE);
+        }
+        if (mDocBottomBar != null) {
+            mDocBottomBar.setVisibility(mIsDocumentMode ? View.VISIBLE : View.GONE);
+        }
+        if (!mIsDocumentMode && mDocSubToolbarScroll != null) {
+            mDocSubToolbarScroll.setVisibility(View.GONE);
+            mActiveDocSubGroup = -1;
+        }
+        View bookmark = findViewById(R.id.editor_bookmark);
+        if (bookmark != null) {
+            bookmark.setVisibility(mIsDocumentMode ? View.GONE : View.VISIBLE);
+        }
+        View editorPage = findViewById(R.id.editor_page);
+        if (editorPage != null && editorPage.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            float density = getResources().getDisplayMetrics().density;
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) editorPage.getLayoutParams();
+            int hMargin = mIsDocumentMode ? 0 : Math.round(12 * density);
+            lp.setMarginStart(hMargin);
+            lp.setMarginEnd(hMargin);
+            lp.topMargin = mIsDocumentMode ? 0 : Math.round(4 * density);
+            lp.bottomMargin = mIsDocumentMode ? 0 : Math.round(8 * density);
+            editorPage.setLayoutParams(lp);
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+                editorPage.setElevation(mIsDocumentMode ? 0f : 2 * density);
+            }
+        }
+        if (mText != null) {
+            float density = getResources().getDisplayMetrics().density;
+            mText.setHint(mIsDocumentMode ? R.string.doc_body_hint : R.string.editor_inline_title_hint);
+            mText.setPadding(mText.getPaddingLeft(),
+                    mIsDocumentMode ? Math.round(6 * density) : Math.round(28 * density),
+                    mText.getPaddingRight(), mText.getPaddingBottom());
+            mText.setQuickModeTaskToggle(mIsDocumentMode);
+        }
+        syncDocBottomBarState();
+    }
+
+    private boolean isTitleFocused() {
+        return mIsDocumentMode && mDocTitleInput != null && mDocTitleInput.hasFocus();
+    }
+
+    /** 计算当前信纸墨色与对应的灰色禁用态前景色。 */
+    private int currentInkColor() {
+        String paper = EditorStylePrefs.getPaperStyle(this);
+        String inkKey = EditorStylePrefs.getInkColor(this);
+        return getResources().getColor(EditorStylePrefs.resolvedInkColorRes(inkKey, paper));
+    }
+
+    /** 同步底部工具栏可用态：正在编辑标题时禁用前 6 个正文排版工具并置灰字体/图标。 */
+    private void syncDocBottomBarState() {
+        if (mDocBottomBar == null) {
+            return;
+        }
+        int ink = currentInkColor();
+        int accent = getResources().getColor(R.color.np_accent);
+        int disabledGrey = Color.argb(0x4D, Color.red(ink), Color.green(ink), Color.blue(ink));
+        boolean bodyToolsEnabled = mIsDocumentMode && !isTitleFocused();
+
+        if (!bodyToolsEnabled && mDocSubToolbarScroll != null
+                && mDocSubToolbarScroll.getVisibility() == View.VISIBLE) {
+            mDocSubToolbarScroll.setVisibility(View.GONE);
+            mActiveDocSubGroup = -1;
+        }
+        if (mDocToolInsert != null) {
+            mDocToolInsert.setEnabled(bodyToolsEnabled);
+            mDocToolInsert.setColorFilter(bodyToolsEnabled ? accent : disabledGrey);
+        }
+        if (mDocToolHeading != null) {
+            mDocToolHeading.setEnabled(bodyToolsEnabled);
+            mDocToolHeading.setTextColor(bodyToolsEnabled ? ink : disabledGrey);
+        }
+        if (mDocToolFormat != null) {
+            mDocToolFormat.setEnabled(bodyToolsEnabled);
+            mDocToolFormat.setTextColor(bodyToolsEnabled ? ink : disabledGrey);
+        }
+        if (mDocToolList != null) {
+            mDocToolList.setEnabled(bodyToolsEnabled);
+            mDocToolList.setColorFilter(bodyToolsEnabled ? ink : disabledGrey);
+        }
+        if (mDocToolTask != null) {
+            mDocToolTask.setEnabled(bodyToolsEnabled);
+            mDocToolTask.setColorFilter(bodyToolsEnabled ? ink : disabledGrey);
+        }
+        if (mDocToolBlock != null) {
+            mDocToolBlock.setEnabled(bodyToolsEnabled);
+            mDocToolBlock.setColorFilter(bodyToolsEnabled ? ink : disabledGrey);
+        }
+        if (mDocToolKeyboard != null) {
+            mDocToolKeyboard.setEnabled(true);
+            mDocToolKeyboard.setColorFilter(ink);
+        }
+    }
+
+    private void syncUndoRedoButtons() {
+        boolean canU = mUndoRedoHelper != null && mUndoRedoHelper.canUndo();
+        boolean canR = mUndoRedoHelper != null && mUndoRedoHelper.canRedo();
+        int ink = currentInkColor();
+        int disabledGrey = Color.argb(0x4D, Color.red(ink), Color.green(ink), Color.blue(ink));
+        if (mDocBtnUndo != null) {
+            mDocBtnUndo.setEnabled(canU);
+            mDocBtnUndo.setAlpha(1f);
+            mDocBtnUndo.setColorFilter(canU ? ink : disabledGrey);
+        }
+        if (mDocBtnRedo != null) {
+            mDocBtnRedo.setEnabled(canR);
+            mDocBtnRedo.setAlpha(1f);
+            mDocBtnRedo.setColorFilter(canR ? ink : disabledGrey);
+        }
+    }
+
+    private void refreshDocumentLiveHighlightIfLineChanged() {
+        if (mText == null || mApplyingLiveMarkdown) {
+            return;
+        }
+        Editable editable = mText.getText();
+        int sel = Math.max(0, mText.getSelectionStart());
+        int lineStart = sel;
+        while (lineStart > 0 && editable.charAt(lineStart - 1) != '\n') {
+            lineStart--;
+        }
+        if (lineStart != mLastDocCursorLine) {
+            mLastDocCursorLine = lineStart;
+            applyMarkdownHighlightIfEnabled(editable);
+        }
+    }
+
+    private void toggleDocSubToolbar(int group) {
+        if (mDocSubToolbarScroll == null || mDocSubToolbar == null) {
+            return;
+        }
+        if (mActiveDocSubGroup == group && mDocSubToolbarScroll.getVisibility() == View.VISIBLE) {
+            mDocSubToolbarScroll.setVisibility(View.GONE);
+            mActiveDocSubGroup = -1;
+            return;
+        }
+        mActiveDocSubGroup = group;
+        mDocSubToolbar.removeAllViews();
+        if (group == 0) {
+            buildDocSubChip(getString(R.string.block_code), () -> insertDocSnippet("\n```\n\n```\n", 5));
+            buildDocSubChip(getString(R.string.block_quote), () -> setCurrentLineBlockPrefix("> "));
+            buildDocSubChip(getString(R.string.block_divider), () -> insertDocSnippet("\n---\n", 5));
+            buildDocSubChip(getString(R.string.insert_time), this::insertTimestamp);
+        } else if (group == 1) {
+            buildDocSubChip("H1", () -> setCurrentLineBlockPrefix("# "));
+            buildDocSubChip("H2", () -> setCurrentLineBlockPrefix("## "));
+            buildDocSubChip("H3", () -> setCurrentLineBlockPrefix("### "));
+            buildDocSubChip(getString(R.string.block_plain), () -> setCurrentLineBlockPrefix(""));
+            buildDocSubChip(getString(R.string.menu_style), this::showStyleSheet);
+        } else {
+            buildDocSubChip("B", () -> applyMarkdownToolbarAction("wrap", "**"));
+            buildDocSubChip("I", () -> applyMarkdownToolbarAction("wrap", "*"));
+            buildDocSubChip("S", () -> applyMarkdownToolbarAction("wrap", "~~"));
+            buildDocSubChip("</>", () -> applyMarkdownToolbarAction("wrap", "`"));
+        }
+        mDocSubToolbarScroll.setVisibility(View.VISIBLE);
+    }
+
+    private void buildDocSubChip(String label, Runnable action) {
+        float density = getResources().getDisplayMetrics().density;
+        TextView chip = new TextView(this);
+        chip.setText(label);
+        chip.setTextSize(13f);
+        chip.setTypeface(Typeface.DEFAULT_BOLD);
+        chip.setSingleLine(true);
+        chip.setGravity(Gravity.CENTER);
+        chip.setTextColor(getResources().getColor(R.color.np_text_primary));
+        chip.setBackgroundResource(R.drawable.bg_chip_interactive);
+        chip.setPadding(Math.round(13 * density), Math.round(7 * density),
+                Math.round(13 * density), Math.round(7 * density));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMarginEnd(Math.round(8 * density));
+        chip.setLayoutParams(lp);
+        chip.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            action.run();
+        });
+        mDocSubToolbar.addView(chip);
+    }
+
+    private void insertDocSnippet(String snippet, int cursorOffset) {
+        if (mText == null) return;
+        mText.requestFocus();
+        Editable ed = mText.getText();
+        int pos = Math.max(0, mText.getSelectionEnd());
+        ed.insert(pos, snippet);
+        mText.setSelection(Math.min(ed.length(), pos + cursorOffset));
+    }
+
+    private int[] currentLineBounds() {
+        Editable ed = mText.getText();
+        int pos = Math.max(0, Math.min(ed.length(), mText.getSelectionStart()));
+        int start = pos;
+        while (start > 0 && ed.charAt(start - 1) != '\n') {
+            start--;
+        }
+        int end = pos;
+        while (end < ed.length() && ed.charAt(end) != '\n') {
+            end++;
+        }
+        return new int[] { start, end };
+    }
+
+    private String stripKnownBlockPrefix(String line) {
+        if (line.startsWith("### ")) return line.substring(4);
+        if (line.startsWith("## ")) return line.substring(3);
+        if (line.startsWith("# ")) return line.substring(2);
+        if (line.startsWith("- [ ] ") || line.startsWith("- [x] ")
+                || line.startsWith("- [X] ")) return line.substring(6);
+        if (line.startsWith("> ") || line.startsWith("- ")
+                || line.startsWith("* ")) return line.substring(2);
+        Matcher ord = MD_ORDERED_PREFIX.matcher(line);
+        if (ord.matches()) return ord.group(2);
+        return line;
+    }
+
+    private void setCurrentLineBlockPrefix(String newPrefix) {
+        if (mText == null) return;
+        mText.requestFocus();
+        Editable ed = mText.getText();
+        int[] bounds = currentLineBounds();
+        String line = ed.subSequence(bounds[0], bounds[1]).toString();
+        String core = stripKnownBlockPrefix(line);
+        ed.replace(bounds[0], bounds[1], newPrefix + core);
+        mText.setSelection(bounds[0] + newPrefix.length() + core.length());
+    }
+
+    private void toggleDocListPrefix() {
+        if (mText == null) return;
+        mText.requestFocus();
+        Editable ed = mText.getText();
+        int[] bounds = currentLineBounds();
+        String line = ed.subSequence(bounds[0], bounds[1]).toString();
+        if (line.startsWith("- ") && !line.startsWith("- [")) {
+            setCurrentLineBlockPrefix("1. ");
+        } else if (MD_ORDERED_PREFIX.matcher(line).matches()) {
+            setCurrentLineBlockPrefix("");
+        } else {
+            setCurrentLineBlockPrefix("- ");
+        }
+    }
+
+    private void toggleDocTaskPrefix() {
+        if (mText == null) return;
+        mText.requestFocus();
+        Editable ed = mText.getText();
+        int[] bounds = currentLineBounds();
+        String line = ed.subSequence(bounds[0], bounds[1]).toString();
+        if (line.startsWith("- [ ] ") || line.startsWith("- [x] ") || line.startsWith("- [X] ")) {
+            setCurrentLineBlockPrefix("");
+        } else {
+            setCurrentLineBlockPrefix("- [ ] ");
+        }
+    }
+
+    /** 文档模式点击左上角 ✓ 时原地落盘保存并刷新「已保存」状态，停留在当前编辑页不退出。 */
+    private void saveDocumentInPlace() {
+        if (mCursor == null || mText == null) {
+            return;
+        }
+        String docTitle = mDocTitleInput != null ? mDocTitleInput.getText().toString() : "";
+        String docBody = mText.getText().toString();
+        if (docTitle.trim().isEmpty() && docBody.isEmpty()) {
+            Toast.makeText(this, R.string.nothing_to_save, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (mState == STATE_INSERT
+                || !docTitle.equals(mLoadedTitle == null ? "" : mLoadedTitle)
+                || !docBody.equals(mLoadedEditorText == null ? "" : mLoadedEditorText)) {
+            updateNote(docBody, docTitle);
+            mCursor.requery();
+            mLoadedTitle = docTitle;
+            mLoadedEditorText = docBody;
+            mState = STATE_EDIT;
+            updateStatsBar(mText.getText());
+        }
+        Toast.makeText(this, R.string.editor_status_saved, Toast.LENGTH_SHORT).show();
+    }
+
+    // 弹出语雀图 3 段落块操作条，并给当前段施加圆角底衬高亮。
+    private void showDocBlockActionsSheet() {
+        if (mText == null) return;
+        Editable ed = mText.getText();
+        int[] bounds = currentLineBounds();
+        final MarkdownStyler.ActiveBlockHighlightSpan highlightSpan =
+                new MarkdownStyler.ActiveBlockHighlightSpan(
+                        getResources().getColor(R.color.np_accent_soft));
+        if (bounds[1] >= bounds[0] && bounds[0] < ed.length()) {
+            ed.setSpan(highlightSpan, bounds[0], Math.max(bounds[0], bounds[1]),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        View content = getLayoutInflater().inflate(R.layout.dialog_doc_block_actions, null);
+        dialog.setContentView(content);
+        dialog.setCanceledOnTouchOutside(true);
+        ThemeHelper.setupBottomSheetWindow(this, dialog, content);
+        dialog.setOnDismissListener(d -> ed.removeSpan(highlightSpan));
+
+        content.findViewById(R.id.block_action_convert).setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            PopupMenu pop = new PopupMenu(this, v);
+            pop.getMenu().add(0, 1, 0, R.string.block_h1);
+            pop.getMenu().add(0, 2, 1, R.string.block_h2);
+            pop.getMenu().add(0, 3, 2, R.string.block_h3);
+            pop.getMenu().add(0, 4, 3, R.string.block_quote);
+            pop.getMenu().add(0, 5, 4, R.string.block_plain);
+            pop.setOnMenuItemClickListener(item -> {
+                int id = item.getItemId();
+                if (id == 1) setCurrentLineBlockPrefix("# ");
+                else if (id == 2) setCurrentLineBlockPrefix("## ");
+                else if (id == 3) setCurrentLineBlockPrefix("### ");
+                else if (id == 4) setCurrentLineBlockPrefix("> ");
+                else setCurrentLineBlockPrefix("");
+                dialog.dismiss();
+                return true;
+            });
+            pop.show();
+        });
+
+        content.findViewById(R.id.block_action_copy).setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            String seg = ed.subSequence(bounds[0], bounds[1]).toString();
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText("Paragraph", seg));
+                Toast.makeText(this, R.string.note_copied, Toast.LENGTH_SHORT).show();
+            }
+            dialog.dismiss();
+        });
+
+        content.findViewById(R.id.block_action_cut).setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            String seg = ed.subSequence(bounds[0], bounds[1]).toString();
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText("Paragraph", seg));
+            }
+            int delEnd = bounds[1] < ed.length() && ed.charAt(bounds[1]) == '\n'
+                    ? bounds[1] + 1 : bounds[1];
+            ed.delete(bounds[0], delEnd);
+            dialog.dismiss();
+        });
+
+        content.findViewById(R.id.block_action_add_below).setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            ed.insert(bounds[1], "\n");
+            mText.requestFocus();
+            mText.setSelection(Math.min(ed.length(), bounds[1] + 1));
+            dialog.dismiss();
+        });
+
+        content.findViewById(R.id.block_action_indent).setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            String line = ed.subSequence(bounds[0], bounds[1]).toString();
+            if (line.startsWith("    ")) {
+                ed.delete(bounds[0], bounds[0] + 4);
+            } else {
+                ed.insert(bounds[0], "    ");
+            }
+            dialog.dismiss();
+        });
+
+        content.findViewById(R.id.block_action_delete).setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            int delEnd = bounds[1] < ed.length() && ed.charAt(bounds[1]) == '\n'
+                    ? bounds[1] + 1 : bounds[1];
+            ed.delete(bounds[0], delEnd);
+            dialog.dismiss();
+        });
+        dialog.show();
+    }
+
+    // 弹出文档右上角 ☰ 大纲与快捷工具抽屉。
+    private void showDocOutlineSheet() {
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        View content = getLayoutInflater().inflate(R.layout.dialog_doc_outline, null);
+        dialog.setContentView(content);
+        dialog.setCanceledOnTouchOutside(true);
+        ThemeHelper.setupBottomSheetWindow(this, dialog, content);
+
+        LinearLayout container = content.findViewById(R.id.outline_list_container);
+        View emptyHint = content.findViewById(R.id.outline_empty_hint);
+        List<MarkdownStyler.HeadingItem> headings = mText != null
+                ? MarkdownStyler.extractHeadings(mText.getText())
+                : java.util.Collections.emptyList();
+        if (headings.isEmpty()) {
+            emptyHint.setVisibility(View.VISIBLE);
+        } else {
+            emptyHint.setVisibility(View.GONE);
+            float density = getResources().getDisplayMetrics().density;
+            for (final MarkdownStyler.HeadingItem item : headings) {
+                TextView row = new TextView(this);
+                row.setText(item.title);
+                row.setTextSize(item.level == 1 ? 15f : (item.level == 2 ? 14f : 13f));
+                row.setTypeface(item.level <= 2 ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                row.setTextColor(getResources().getColor(R.color.np_text_primary));
+                row.setBackgroundResource(R.drawable.bg_chip_interactive);
+                int indent = Math.round((12 + (item.level - 1) * 16) * density);
+                row.setPadding(indent, Math.round(10 * density),
+                        Math.round(12 * density), Math.round(10 * density));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.bottomMargin = Math.round(6 * density);
+                row.setLayoutParams(lp);
+                row.setOnClickListener(v -> {
+                    dialog.dismiss();
+                    if (mText != null) {
+                        mText.requestFocus();
+                        int target = Math.min(mText.getText().length(), item.offset);
+                        mText.setSelection(target);
+                        mText.bringPointIntoView(target);
+                    }
+                });
+                container.addView(row);
+            }
+        }
+
+        TextView pinLabel = content.findViewById(R.id.outline_pin_label);
+        ImageView pinIcon = content.findViewById(R.id.outline_pin_icon);
+        if (pinLabel != null) {
+            pinLabel.setText(mNotePinned ? R.string.note_action_unpin : R.string.note_action_pin);
+            pinLabel.setTextColor(getResources().getColor(
+                    mNotePinned ? R.color.np_accent : R.color.np_text_primary));
+        }
+        if (pinIcon != null) {
+            pinIcon.setImageResource(mNotePinned ? R.drawable.ic_np_bookmark : R.drawable.ic_np_pin);
+            pinIcon.setColorFilter(getResources().getColor(
+                    mNotePinned ? R.color.np_accent : R.color.np_text_primary));
+        }
+
+        content.findViewById(R.id.outline_action_style).setOnClickListener(v -> {
+            dialog.dismiss();
+            showStyleSheet();
+        });
+        content.findViewById(R.id.outline_action_pin).setOnClickListener(v -> {
+            dialog.dismiss();
+            toggleNotePinFromEditor(v);
+        });
+        content.findViewById(R.id.outline_action_copy).setOnClickListener(v -> {
+            dialog.dismiss();
+            copyCurrentNoteText();
+        });
+        content.findViewById(R.id.outline_action_convert).setOnClickListener(v -> {
+            dialog.dismiss();
+            if (mUri == null || mText == null) return;
+            String title = mDocTitleInput != null ? mDocTitleInput.getText().toString() : "";
+            String body = mText.getText().toString();
+            String combined = TextUtils.isEmpty(title) ? body : combineTitleAndNote(title, body);
+            ContentValues cv = new ContentValues();
+            cv.put(NotePad.Notes.COLUMN_NAME_TITLE, "");
+            cv.put(NotePad.Notes.COLUMN_NAME_NOTE, combined);
+            cv.put(NotePad.Notes.COLUMN_NAME_TYPE, NotePad.Notes.TYPE_QUICK_NOTE);
+            cv.put(NotePad.Notes.COLUMN_NAME_MARKDOWN, 0);
+            getContentResolver().update(mUri, cv, null, null);
+            Toast.makeText(this, R.string.converted_to_quick, Toast.LENGTH_SHORT).show();
+            mState = STATE_EDIT;
+            mNoteType = NotePad.Notes.TYPE_QUICK_NOTE;
+            mIsDocumentMode = false;
+            mNoteMarkdown = false;
+            mLoadedEditorText = mText.getText().toString();
+            finish();
+        });
+        content.findViewById(R.id.outline_action_delete).setOnClickListener(v -> {
+            dialog.dismiss();
+            confirmDeleteNote();
+        });
+        dialog.show();
     }
 
     /**

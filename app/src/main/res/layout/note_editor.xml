@@ -8,7 +8,80 @@
     android:fitsSystemWindows="true"
     android:orientation="vertical">
 
-    <!-- 书签位于纸面右上角（颜色同步笔记色标，可点按切换置顶），正文第一行直接作为大标题，整体在纸面内滚动。 -->
+    <!-- 语雀风文档模式自定义顶栏（小记/兼容旧模式隐藏）：左青瓷 ✓ 完成、中滚动标题、右 ↶ ↷ ☰ -->
+    <LinearLayout
+        android:id="@+id/doc_top_bar"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:visibility="gone">
+
+        <ImageButton
+            android:id="@+id/doc_btn_done"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_toolbar_item_flat"
+            android:contentDescription="@string/menu_save"
+            android:focusable="false"
+            android:padding="8dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_np_check" />
+
+        <TextView
+            android:id="@+id/doc_top_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:alpha="0"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/np_text_primary"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <ImageButton
+            android:id="@+id/doc_btn_undo"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_toolbar_item_flat"
+            android:contentDescription="@string/action_undo"
+            android:focusable="false"
+            android:padding="9dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_np_undo_step"
+            android:tint="@color/np_text_primary" />
+
+        <ImageButton
+            android:id="@+id/doc_btn_redo"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_toolbar_item_flat"
+            android:contentDescription="@string/action_redo"
+            android:focusable="false"
+            android:padding="9dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_np_redo_step"
+            android:tint="@color/np_text_primary" />
+
+        <ImageButton
+            android:id="@+id/doc_btn_menu"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_toolbar_item_flat"
+            android:contentDescription="@string/doc_outline_title"
+            android:focusable="false"
+            android:padding="9dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_np_doc_menu"
+            android:tint="@color/np_text_primary" />
+    </LinearLayout>
+
+    <!-- 书签位于纸面右上角（文档模式下改为顶栏菜单控制并隐藏书签），内容整体在纸面内滚动。 -->
     <FrameLayout
         android:id="@+id/editor_page"
         android:layout_width="match_parent"
@@ -21,27 +94,63 @@
         android:background="@drawable/bg_editor_page"
         android:elevation="2dp">
 
-        <!-- 正文第一行留给标题，换行后为正文；底部加大留白避开右下角字数状态胶囊。 -->
-        <view
-            class="com.example.android.notepad.NoteEditor$LinedEditText"
-            android:id="@+id/note"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="@android:color/transparent"
-            android:fadingEdge="vertical"
-            android:gravity="top|start"
-            android:hint="@string/editor_inline_title_hint"
-            android:imeOptions="flagNoExtractUi"
-            android:inputType="textCapSentences|textMultiLine"
-            android:lineSpacingExtra="6sp"
-            android:paddingStart="@dimen/np_page_margin"
-            android:paddingTop="28dp"
-            android:paddingEnd="@dimen/np_page_margin"
-            android:paddingBottom="38dp"
-            android:scrollbars="vertical"
-            android:textColor="@color/np_editor_ink"
-            android:textColorHint="@color/np_text_tertiary"
-            android:textSize="18sp" />
+            android:orientation="vertical">
+
+            <!-- 语雀风文档模式独立大号粗体标题输入区（小记/兼容旧模式隐藏）。 -->
+            <LinearLayout
+                android:id="@+id/doc_title_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="@dimen/np_page_margin"
+                android:paddingTop="14dp"
+                android:paddingEnd="@dimen/np_page_margin"
+                android:paddingBottom="6dp"
+                android:visibility="gone">
+
+                <EditText
+                    android:id="@+id/doc_title_input"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@android:color/transparent"
+                    android:hint="@string/doc_title_hint"
+                    android:imeOptions="actionNext|flagNoExtractUi"
+                    android:inputType="textCapSentences|textMultiLine"
+                    android:maxLines="3"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="6dp"
+                    android:textColor="@color/np_editor_ink"
+                    android:textColorHint="@color/np_text_tertiary"
+                    android:textSize="24sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- 正文输入区：旧模式第一行留给标题；文档模式下独立承载正文并自动原位预览 Markdown。 -->
+            <view
+                class="com.example.android.notepad.NoteEditor$LinedEditText"
+                android:id="@+id/note"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:background="@android:color/transparent"
+                android:fadingEdge="vertical"
+                android:gravity="top|start"
+                android:hint="@string/editor_inline_title_hint"
+                android:imeOptions="flagNoExtractUi"
+                android:inputType="textCapSentences|textMultiLine"
+                android:lineSpacingExtra="6sp"
+                android:paddingStart="@dimen/np_page_margin"
+                android:paddingTop="28dp"
+                android:paddingEnd="@dimen/np_page_margin"
+                android:paddingBottom="38dp"
+                android:scrollbars="vertical"
+                android:textColor="@color/np_editor_ink"
+                android:textColorHint="@color/np_text_tertiary"
+                android:textSize="18sp" />
+        </LinearLayout>
 
         <!-- T14 Markdown 阅读预览区：使用随正文内容同步滚动并自动避让块级框线的 LinedPreviewTextView。 -->
         <ScrollView
@@ -146,4 +255,137 @@
             android:gravity="center_vertical"
             android:orientation="horizontal" />
     </HorizontalScrollView>
+
+    <!-- 语雀风文档模式展开二级格式条（点按 ⊕ / Aa / B 时动态展开）。 -->
+    <HorizontalScrollView
+        android:id="@+id/doc_sub_toolbar_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:background="@color/np_surface"
+        android:clipToPadding="false"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/doc_sub_toolbar"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
+    <!-- 语雀风文档模式贴键盘七图标底栏（无边缘描边、无底色填充；编辑标题时前 6 项置灰不可用）。 -->
+    <View
+        android:id="@+id/doc_bottom_divider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/np_hairline"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/doc_bottom_bar"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:background="@color/np_surface"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:visibility="gone">
+
+        <ImageButton
+            android:id="@+id/doc_tool_insert"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bg_toolbar_item_flat"
+            android:contentDescription="@string/doc_insert_tool"
+            android:focusable="false"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_np_circle_plus"
+            android:tint="@color/np_accent" />
+
+        <TextView
+            android:id="@+id/doc_tool_heading"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bg_toolbar_item_flat"
+            android:contentDescription="@string/doc_heading_tool"
+            android:focusable="false"
+            android:gravity="center"
+            android:text="Aa"
+            android:textColor="@color/np_text_primary"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/doc_tool_format"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bg_toolbar_item_flat"
+            android:contentDescription="@string/doc_format_tool"
+            android:focusable="false"
+            android:gravity="center"
+            android:text="B"
+            android:textColor="@color/np_text_primary"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <ImageButton
+            android:id="@+id/doc_tool_list"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bg_toolbar_item_flat"
+            android:contentDescription="@string/doc_list_tool"
+            android:focusable="false"
+            android:padding="13dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_np_list"
+            android:tint="@color/np_text_primary" />
+
+        <ImageButton
+            android:id="@+id/doc_tool_task"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bg_toolbar_item_flat"
+            android:contentDescription="@string/insert_task"
+            android:focusable="false"
+            android:padding="13dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_np_task"
+            android:tint="@color/np_text_primary" />
+
+        <ImageButton
+            android:id="@+id/doc_tool_block"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bg_toolbar_item_flat"
+            android:contentDescription="@string/doc_block_more"
+            android:focusable="false"
+            android:padding="13dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_np_more"
+            android:tint="@color/np_text_primary" />
+
+        <ImageButton
+            android:id="@+id/doc_tool_keyboard"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bg_toolbar_item_flat"
+            android:contentDescription="@string/doc_keyboard_toggle"
+            android:focusable="false"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_np_keyboard"
+            android:tint="@color/np_text_primary" />
+    </LinearLayout>
 </LinearLayout>
