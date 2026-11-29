@@ -168,4 +168,45 @@
     <string name="error_title">出错了</string>
     <string name="error_message">无法载入这条笔记</string>
     <string name="nothing_to_save">没有可保存的内容</string>
+
+    <!-- T20 语雀风「小记 + 文档」双形态界面文案 -->
+    <string name="filter_all">全部</string>
+    <string name="type_quick_note">小记</string>
+    <string name="type_document">文档</string>
+    <string name="badge_document">文档</string>
+    <string name="create_sheet_title">新建</string>
+    <string name="create_quick_title">新建小记</string>
+    <string name="create_quick_desc">随手记录灵感、清单与待办</string>
+    <string name="create_doc_title">新建文档</string>
+    <string name="create_doc_desc">独立标题与正文，自动识别预览 Markdown</string>
+    <string name="quick_note_hint">记你想记...</string>
+    <string name="doc_title_hint">请输入标题</string>
+    <string name="doc_body_hint">请输入正文</string>
+    <string name="action_undo">撤销</string>
+    <string name="action_redo">重做</string>
+    <string name="action_convert_to_doc">转为文档</string>
+    <string name="action_convert_to_quick">转为小记</string>
+    <string name="converted_to_doc">已转为文档</string>
+    <string name="converted_to_quick">已转为小记</string>
+    <string name="action_fullscreen_edit">全屏编辑</string>
+    <string name="action_exit_fullscreen_sheet">收起为半屏</string>
+    <string name="doc_outline_title">文档大纲与工具</string>
+    <string name="doc_outline_empty">正文使用 # 标题 后可在此自动生成目录</string>
+    <string name="block_convert">转换</string>
+    <string name="block_cut">剪切</string>
+    <string name="block_insert_below">在下方添加</string>
+    <string name="block_indent">缩进</string>
+    <string name="block_h1">一级标题</string>
+    <string name="block_h2">二级标题</string>
+    <string name="block_h3">三级标题</string>
+    <string name="block_quote">引用块</string>
+    <string name="block_code">代码块</string>
+    <string name="block_divider">分割线</string>
+    <string name="block_plain">普通正文</string>
+    <string name="doc_insert_tool">插入元素</string>
+    <string name="doc_heading_tool">标题与排版</string>
+    <string name="doc_format_tool">行内格式</string>
+    <string name="doc_list_tool">列表</string>
+    <string name="doc_block_more">段落操作</string>
+    <string name="doc_keyboard_toggle">收起或展开键盘</string>
 </resources>
