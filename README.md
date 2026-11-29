@@ -1,494 +1,1218 @@
-# NotePad Android 记事本应用扩展实验报告
+# NotePad Android 实验报告
 
-本项目基于 Android 官方早期 `NotePad` SQLite `ContentProvider` 示例工程进行逐项扩展与重构，在不引入任何第三方依赖的前提下，完整实现了**列表时间戳与精准更新**、**标题与正文联合搜索**两项基础功能，以及**极光毛玻璃主题／深浅色切换／编辑器纸张背景／自适应无黑边应用图标**与**单条 TXT 导出／整本 JSON 备份格式／HTTPS WebDAV 云备份与单事务云恢复**两组自选扩展功能。
+### 目录
 
-本文档同时作为本项目的完整实验报告（对应任务 T10 综合验收交付），按开发演进顺序详细记录系统设计、核心源码实现、典型问题排查及实机／模拟器测试结果与运行截图。
+- [一、项目介绍](#一项目介绍)
+  - [1.1 原版数据通路与界面](#11-原版数据通路与界面)
+- [二、基础功能：列表时间戳、标题与正文联合搜索](#二基础功能列表时间戳标题与正文联合搜索)
+  - [2.1 列表时间戳](#21-列表时间戳)
+  - [2.2 标题与正文联合搜索](#22-标题与正文联合搜索)
+- [三、界面与纸张：列表昼夜主题、白纸暖纸与编辑横线](#三界面与纸张列表昼夜主题白纸暖纸与编辑横线)
+  - [3.1 列表界面与昼夜主题](#31-列表界面与昼夜主题)
+  - [3.2 白纸、暖纸与编辑横线](#32-白纸暖纸与编辑横线)
+- [四、文件导出与云备份：单条 TXT、整本 JSON、WebDAV 备份与事务恢复](#四文件导出与云备份单条-txt整本-jsonwebdav-备份与事务恢复)
+  - [4.1 单条笔记导出为 TXT](#41-单条笔记导出为-txt)
+  - [4.2 整本 JSON 备份格式](#42-整本-json-备份格式)
+  - [4.3 WebDAV 整本备份](#43-webdav-整本备份)
+  - [4.4 WebDAV 下载与事务恢复](#44-webdav-下载与事务恢复)
+- [五、界面整合与图标](#五界面整合与图标)
+  - [5.1 整合版面与应用图标](#51-整合版面与应用图标)
+- [六、编辑体验与笔记整理](#六编辑体验与笔记整理)
+  - [6.1 应用语言与本地化时间](#61-应用语言与本地化时间)
+  - [6.2 多信纸与线格](#62-多信纸与线格)
+  - [6.3 字体、字号、墨色、行距与字数](#63-字体字号墨色行距与字数)
+  - [6.4 可选 Markdown](#64-可选-markdown)
+  - [6.5 删除确认与复制正文](#65-删除确认与复制正文)
+  - [6.6 撤销与保存状态](#66-撤销与保存状态)
+  - [6.7 置顶、色点与长按操作条](#67-置顶色点与长按操作条)
+  - [6.8 按笔记记住 Markdown 与插入工具](#68-按笔记记住-markdown-与插入工具)
+- [七、手账、小记与文档、全局配色](#七手账小记与文档全局配色)
+  - [7.1 青瓷手账主题与视觉精修](#71-青瓷手账主题与视觉精修)
+  - [7.2 小记与文档双形态](#72-小记与文档双形态)
+  - [7.3 六套师大主题色](#73-六套师大主题色)
+- [八、功能验证一览](#八功能验证一览)
+  - [8.1 功能验证一览](#81-功能验证一览)
 
----
+<a id="一项目介绍"></a>
 
-## 一、项目概览与技术环境
+## 一、项目介绍
 
-### 1.1 技术栈与运行环境
+<a id="11-原版数据通路与界面"></a>
 
-| 项目 | 配置与说明 |
-| --- | --- |
-| 开发语言与架构 | Java 8、XML 布局、原生 `Activity` / `ListActivity`、`ContentResolver`、SQLite `ContentProvider`（零第三方库依赖） |
-| SDK 版本范围 | `minSdk 19`（Android 4.4 KitKat）、`targetSdk 36`（Android 16） |
-| 数据库与表结构 | `note_pad.db` → `notes` 表（`_id`、`title`、`note`、`created`、`modified`，时间均为 Unix 毫秒整数，默认按 `modified DESC` 排序） |
-| 主要验证环境 | Pixel 9 AVD（Android 16 / API 36 与 Android 17 / API 37）、`NotePad_T04_KitKat` AVD（Android 4.4.2 / API 19） |
-| 自动化测试框架 | Android JUnit 3 Instrumentation（`ProviderTestCase2`、`ActivityInstrumentationTestCase2`、`AndroidTestCase`），共 7 个测试类 |
+### 1.1 原版数据通路与界面
 
-### 1.2 功能完成总览
+原版是一个原生 Android 记事本。设计上首先要固定一条可复用的数据通路，而不是先改界面：首页由列表界面加载游标，单条笔记从行 ID 拼出内容 URI，再交给编辑器；标题、正文、创建时间和修改时间已经作为列存在同一张表里，修改标题另有独立入口。本节只核对这些既有能力，确认列表能够展示演示标题、编辑器能够打开正文，后面各章再讨论实验新增量。
 
-| 模块类别 | 编号 | 功能说明 | 状态 |
-| --- | --- | --- | --- |
-| 基线对照 | T01 | 梳理原版源码数据流、保留原版界面截图与行为基线 | 已验收 |
-| 基础功能 | T02 | 列表展示最后修改时间；正文与标题改写精准推进修改时间、仅查看不误改 | 已验收 |
-| 基础功能 | T03 | 单输入框实时联合搜索标题与正文；特殊字符按字面匹配、保留排序与真实行 ID | 已验收 |
-| 扩展一（UI 与编辑器） | T04 | 中文清新极光毛玻璃卡片列表、正文摘要与命中高亮、深浅色实时切换与圆形揭示动画、双插画空状态、圆角浮动改标题弹窗、无黑边自适应应用图标 | 已验收 |
-| 扩展一（UI 与编辑器） | T05 | 圆角纸张卡片编辑器、等距自适应中文横线绘制、白纸／暖纸切换与全局记忆、保态切换且不误改时间戳 | 已验收 |
-| 扩展二（导出与云同步） | T06 | 列表长按将单条笔记通过 SAF 系统文档创建器导出为 UTF-8 `.txt` 文件 | 已验收 |
-| 扩展二（导出与云同步） | T07 | 整本笔记 UTF-8 JSON 快照编解码器与严格类型／结构校验 | 已验收 |
-| 扩展二（导出与云同步） | T08 | HTTPS WebDAV 手动备份整本笔记，掩码应用密码不落盘，支持确认与错误分类 | 部分验证（真实公网云盘账号待补测） |
-| 扩展二（导出与云同步） | T09 | HTTPS WebDAV 下载校验并在单次 SQLite 事务内增量补录缺失笔记，异常整批回滚 | 部分验证（真实公网云盘账号待补测） |
-| 综合验收 | T10 | 全流程联调、API 37 与 API 19 全量自动化测试与实验报告整理 | 已完成报告（保留云盘实测缺口说明） |
+公共契约把标题、正文、创建和修改时间定义为列常量。原表里已经存在 `modified` 字段，因此后续实现列表时间戳时可以直接使用原表，不必再增加一张时间表。
 
----
+NotePad.java
 
-## 二、项目代码结构
+| 图 1：定义笔记正文与创建、修改时间列的列名常量 |
+| --- |
+| <img src="code-screenshots/T01-01.png" width="1085" alt="图 1" id="图-1"> |
 
-```text
-app/src/
-├── main/
-│   ├── AndroidManifest.xml                       # 权限声明、Activity 注册与自适应应用图标配置
-│   ├── java/com/example/android/notepad/
-│   │   ├── NotePad.java                          # 数据契约：表名、列名、URI 与 MIME 常量
-│   │   ├── NotePadProvider.java                  # SQLite ContentProvider、text/plain 管道输出、单事务恢复入口
-│   │   ├── NotesList.java                        # 笔记列表：时间/摘要绑定、实时搜索高亮、主题切换、长按导出与云备份入口
-│   │   ├── NoteEditor.java                       # 正文编辑器：LinedEditText 横线绘制、白纸/暖纸切换与精准保存
-│   │   ├── TitleEditor.java                      # 修改标题浮动对话框：内容差异比较与修改时间更新
-│   │   ├── NotesLiveFolder.java                  # 原版实时文件夹入口
-│   │   ├── AuroraView.java                       # 列表底层动态三色极光柔光背景 View
-│   │   ├── ThemeHelper.java                      # 深浅色/跟随系统与纸张偏好管理、系统栏适配与圆形揭示过渡动画
-│   │   ├── NoteExporter.java                     # 单条笔记安全文件名清理与 UTF-8 纯文本流复制工具
-│   │   ├── NoteBackupFormat.java                 # 整本笔记 JSON 快照读取、编解码与严格校验
-│   │   ├── WebDavClient.java                     # 原生 HttpURLConnection HTTPS WebDAV PUT/GET 客户端
-│   │   └── CloudBackupActivity.java              # WebDAV 云备份与恢复配置及异步传输界面
-│   └── res/
-│       ├── layout/                               # notes_list、noteslist_item、note_editor、title_editor、activity_cloud_backup 等
-│       ├── menu/                                 # list_options_menu、list_context_menu、editor_options_menu
-│       ├── values/ & values-night/ & values-v*/  # 浅色/深色语义色板、分层主题、中文文案与间距
-│       ├── drawable/ & drawable-night/ & anim/   # 毛玻璃卡片、胶囊输入框、矢量图标、空状态插画与转场动画
-│       └── mipmap-anydpi-v26/ & mipmap-*/        # Android 8.0+ 自适应图标与低版本无黑边图标资源
-└── androidTest/java/com/example/android/notepad/
-    ├── NotePadProviderTest.java                  # Provider CRUD、MIME 与 text/plain 管道回归测试（9 项）
-    ├── NotePadActivityTest.java                  # NotesList 启动验证（1 项）
-    ├── NoteEditorPaperTest.java                  # 140 段中文长文换纸保态、选区滚动与不改时间测试（1 项）
-    ├── NoteExporterTest.java                     # 文件名清理、中文多行导出、同名区分、覆写截断与异常保护（5 项）
-    ├── NoteBackupFormatTest.java                 # 空库往返、四字段精确对照与 16 类非法输入拒绝测试（3 项）
-    ├── WebDavClientTest.java                     # HTTPS 规范化、PUT/GET 协议头、状态码分类与不泄露密码测试（6 项）
-    └── NoteRestoreTest.java                      # 单事务合并、幂等去重、同名异文与中途失败整批回滚测试（4 项）
-```
+图 1 给出笔记表的列名常量。界面和 Provider 都通过这些常量引用字段，从而保证查询、插入和更新使用同一套契约。创建时间与修改时间在原版中就已按毫秒时间戳存储，为后面只在内容变化时刷新修改时间留下了数据基础。
 
----
+内容 Provider 是这条通路的中枢：界面不直接打开 SQLite，而是经由 `ContentResolver` 访问 Provider，再由 Provider 完成查询与写入。
 
-## 三、开发过程、核心代码与运行结果
+NotePadProvider.java
 
-### 3.1 原版基线梳理与行为核对（T01）
+| 图 2：由内容 Provider 承接笔记查询与读写 |
+| --- |
+| <img src="code-screenshots/T01-02.png" width="1150" alt="图 2" id="图-2"> |
 
-在修改代码前，先对官方原版 `NotePad` 进行了完整的源码走读与模拟器基线实测，确认了可复用的底层能力及需要修正的边界问题：
+图 2 展示 Provider 中与笔记读写相关的实现。列表页拿到的是游标而不是原始数据库句柄，编辑页同样只持有内容 URI。后续搜索、导出、备份和整理字段的扩展，都继续走这条通路，而不是绕过 Provider 另写一套存储。
 
-1. **可直接复用的底层能力**：
-   - `NotePadProvider` 的 `notes` 表已自带毫秒级 `created`、`modified` 两列，默认排序为 `modified DESC`，`query()` 已向 SQLite 透传 `selection` 与 `selectionArgs`。
-   - `NotePadProvider` 已通过 `getStreamTypes()`、`openTypedAssetFile()` 与 `writeDataToPipe()` 为单条笔记 URI 提供 `text/plain` 管道流，按 UTF-8 输出“标题 + 空行 + 正文”。
-2. **发现的原版边界缺陷**：
-   - `NoteEditor.onPause()` 在用户仅打开查看笔记后直接返回时，仍会无条件调用 `updateNote()` 覆盖 `modified`，导致未改动的笔记被错误刷新时间并置顶。
-   - `TitleEditor.onPause()` 仅更新 `title` 字段，未同步更新 `modified`，导致修改标题后列表时间与排序不变化。
+原版列表只绑定标题。图 3 是该能力较早的实现：列表根据游标加载记录，并把标题列呈现在界面上。发布版对列表加载过程作了重构，但“由行标识打开笔记”的路径仍然保留。
 
-| 原版笔记列表（仅标题、深色单行） | 原版正文编辑器（基础横线与默认菜单） |
+NotesList.java
+
+| 图 3：原版列表以游标加载笔记并绑定标题 |
+| --- |
+| <img src="code-screenshots/T01-03.png" width="1017" alt="图 3" id="图-3"> |
+
+打开一条笔记后，编辑器根据内容 URI 读取正文并显示在带横线的编辑区中。图 4 同样是较早的实现，用于说明原版编辑入口如何把 URI 落到可编辑文本；发布版重写了这段加载过程，阅读和保存仍建立在同一 URI 上。
+
+NoteEditor.java
+
+| 图 4：编辑器根据内容 URI 读取并展示笔记正文 |
+| --- |
+| <img src="code-screenshots/T01-04.png" width="1150" alt="图 4" id="图-4"> |
+
+笔记的持久化由 Provider 写入 SQLite。图 5 给出与存储相关的实现片段：标题和正文落在同一张表中，创建与修改时间一并保存，从而保证重开笔记时仍能读到原版正文。
+
+NotePadProvider.java
+
+| 图 5：内容 Provider 将笔记持久化到 SQLite |
+| --- |
+| <img src="code-screenshots/T01-05.png" width="1150" alt="图 5" id="图-5"> |
+
+在真机上进入首页并打开演示笔记，可以同时看到原版列表和原版编辑路径。图 6 中列表只显示笔记标题，五种演示标题均可见；图 7 打开阅读札记后，编辑器显示原版正文和横线。这组画面作为后续界面改版的对照。
+
+| 图 6：列表只有笔记标题，五种演示标题可见 | 图 7：打开阅读札记，编辑器显示原版正文和横线 |
 | :---: | :---: |
-| <img src="report-assets/01-original-list.png" width="240" alt="原版笔记列表" /> | <img src="report-assets/02-original-editor.png" width="240" alt="原版正文编辑器" /> |
+| <img src="images/T01-01-原始列表.png" width="336" alt="图 6" id="图-6"> | <img src="images/T01-02-原始编辑器.png" width="336" alt="图 7" id="图-7"> |
 
----
+<a id="二基础功能列表时间戳标题与正文联合搜索"></a>
 
-### 3.2 基础功能一：列表显示最后修改时间与精准更新时间（T02）
+## 二、基础功能：列表时间戳、标题与正文联合搜索
 
-#### 设计思路
-继续沿用原有数据库表、`NotePad.Notes.CONTENT_URI` 与 `modified DESC` 默认排序，不做表结构迁移，保证历史笔记数据可直接展示。针对 T01 发现的两处时间边界问题，分别在正文保存与修改标题入口引入实际内容比较逻辑。
+<a id="21-列表时间戳"></a>
 
-#### 核心实现
-1. **列表查询与时间绑定**（`NotesList.java`、`noteslist_item.xml`）：
-   - 在 `PROJECTION` 中保留 `_id`（列 0）和 `title`（列 1）的索引位置，追加 `modified`，通过 `SimpleCursorAdapter.ViewBinder` 将毫秒时间戳格式化为本地日期和时间；对历史记录中 `modified IS NULL` 的行显示占位文本，避免误显为 1970 年。
-2. **正文保存差异比较**（`NoteEditor.java`）：
-   - 在 `updateNote(String text, String title)` 中分别比对当前正文与已保存正文、传入标题与已保存标题，仅当至少一项发生实质变化时才写入新的 `System.currentTimeMillis()`。
+### 2.1 列表时间戳
 
-```java
-// NoteEditor.java - 仅提交发生变化的字段，避免仅查看时推进修改时间
-ContentValues values = new ContentValues();
-if (!text.equals(getSavedNoteText())) {
-    values.put(NotePad.Notes.COLUMN_NAME_NOTE, text);
-}
-int titleColumn = mCursor.getColumnIndexOrThrow(NotePad.Notes.COLUMN_NAME_TITLE);
-if (title != null && !title.equals(mCursor.getString(titleColumn))) {
-    values.put(NotePad.Notes.COLUMN_NAME_TITLE, title);
-}
+原版列表只能看到标题，无法判断一条笔记何时被改过，也不易比较多条笔记的新旧。本节让列表时间只反映内容改动：在原有标题之外增加修改时间的投影和第二行文案，标题与正文仍使用原来的存储列。提交前比较新旧值，仅在内容字段发生实质变化时同时写入 `modified`；只打开查看、原样返回，不得把笔记推到列表顶部。排序仍沿用 Provider 的默认顺序，因此修改一条较早的笔记后，它会移到最前。时间采用设备本地格式。演示库使用间隔明确的初始修改时间，便于先比较时间行，再比较改动后的列表顺序。该能力与后面的纸张、置顶、色点等整理信息不共用同一套更新逻辑：那些操作不得误改内容时间。
 
-// 正文和标题都无变化时直接返回，避免仅查看时推进修改时间。
-if (values.size() == 0) {
-    return;
-}
-values.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, System.currentTimeMillis());
-```
+显示层将修改时间绑定到游标中的正确列，读取长整型并格式化；若时间缺失，则按空值处理，避免把空值误显示成 1970 年。
 
-3. **修改标题同步更新时间**（`TitleEditor.java`）：
-   - 在 `onPause()` 中对比当前输入与数据库原标题，仅在实际改名时同时提交 `title` 与 `modified`；原样确认或未改动时直接返回。
+NotesList.java
 
-```java
-// TitleEditor.java - 只有实际改名才写入新标题和修改时间
-String savedTitle = mCursor.getString(COLUMN_INDEX_TITLE);
-String title = mText.getText().toString();
-if (title.equals(savedTitle == null ? "" : savedTitle)) {
-    return;
-}
-ContentValues values = new ContentValues();
-values.put(NotePad.Notes.COLUMN_NAME_TITLE, title);
-values.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, System.currentTimeMillis());
-```
+| 图 8：将修改时间绑定到游标列并格式化显示 |
+| --- |
+| <img src="code-screenshots/T02-01.png" width="1150" alt="图 8" id="图-8"> |
 
-#### 验证结果
-在模拟器实测了历史笔记展示、编辑较早笔记后置顶、仅改标题更新排序、只看不改保留原时间、撤销改动保留原时间、缺失 `modified=NULL` 显示占位以及新建空白笔记自动清理等 7 个场景，同时通过 `content query` 核对底层毫秒值均准确无误。
+图 8 说明列表如何从游标中取出修改时间并交给界面。格式化发生在显示层，数据库里仍保存毫秒时间戳，这样换用不同语言或地区格式时不必改表。
 
-| 编辑正文前（较新的 `Campus Plan` 在首行） | 编辑较早笔记 `Reading Notes` 正文后（时间更新并置顶） |
+列表项需要为时间提供独立的展示位置。图 9 是该布局较早的实现，在标题下方增加用于显示最后修改时间的文案行；发布版重写了列表项布局，但“标题与时间分行显示”的结构被沿用下来，并在其后的卡片界面中继续出现。
+
+noteslist_item.xml
+
+| 图 9：列表项中用于展示最后修改时间的第二行 |
+| --- |
+| <img src="code-screenshots/T02-02.png" width="973" alt="图 9" id="图-9"> |
+
+时间能否保持准确，关键在写入侧。编辑器在提交前比较标题与正文的新旧值，只有内容确实变化时才同时更新 `modified`。
+
+NoteEditor.java
+
+| 图 10：提交前比较标题与正文，仅在内容变化时更新修改时间 |
+| --- |
+| <img src="code-screenshots/T02-03.png" width="1150" alt="图 10" id="图-10"> |
+
+图 10 给出编辑器的判断逻辑。用户打开笔记后直接返回，不会触发时间刷新；在正文中补充一句后再保存，修改时间才会更新，列表随后按默认排序把这条笔记提前。
+
+独立的改标题入口遵循同一规则：只有标题发生实质变化时才写入新的修改时间，避免只是打开标题编辑页就把记录顶到最前。
+
+TitleEditor.java
+
+| 图 11：改标题时仅在标题实质变化时更新修改时间 |
+| --- |
+| <img src="code-screenshots/T02-04.png" width="1150" alt="图 11" id="图-11"> |
+
+图 11 与图 10 共同构成内容时间的写入边界。真机核对时，先对照列表中的修改时间，打开笔记后直接返回，数据库中五条记录的 `modified` 逐项不变；再向《代码整洁之道》正文补充 `Refactor safely.` 后，时间被刷新，这条原来较早的笔记移至首行，如图 12、图 13 所示。
+
+| 图 12：列表显示五条示例笔记的最后修改时间 | 图 13：补充 Refactor safely. 后时间更新，原来较早的《代码整洁之道》移至首行 |
 | :---: | :---: |
-| <img src="report-assets/03-timestamp-before.png" width="240" alt="编辑正文前的笔记列表" /> | <img src="report-assets/04-timestamp-after.png" width="240" alt="编辑正文后的笔记列表" /> |
+| <img src="images/T02-01-时间列表.png" width="336" alt="图 12" id="图-12"> | <img src="images/T02-02-修改后重新排序.png" width="336" alt="图 13" id="图-13"> |
 
----
+<a id="22-标题与正文联合搜索"></a>
 
-### 3.3 基础功能二：标题与正文联合搜索（T03）
+### 2.2 标题与正文联合搜索
 
-#### 设计思路
-在 `NotesList` 中复用传入的集合 URI、原有投影与 `modified DESC` 排序，构造参数化的 SQL `LIKE` 查询同时匹配 `title` 与 `note`。所有用户输入通过 `selectionArgs` 绑定传递，并对 SQL `LIKE` 通配符做显式转义，杜绝注入风险与通配符误匹配。
+当笔记数量增加后，只靠目视标题难以定位一条只在正文中出现过的词。本节在原版列表工具栏加入系统搜索框，输入变化后执行逻辑或查询：标题命中和仅正文命中走同一条路径，查询保持游标身份和原来的排序，点击筛选后的笔记仍使用行 ID，而不是把搜索结果做成另一套临时列表。用户输入作为绑定参数提交；百分号、下划线和反斜杠按普通字符搜索，避免把通配符解释成 SQL 模式。输入绑定和 LIKE 转义是两个独立条件：前者限制输入对查询结构的影响，后者保证特殊字符作为搜索内容而不是通配符。该能力只负责筛选，不改写笔记内容，也不改变默认排序规则。
 
-#### 核心实现（`NotesList.java`）
-- **特殊字符转义与空白判断**：先转义反斜杠 `\`，再转义 `%` 和 `_`，配合 `ESCAPE '\'` 使单引号、百分号、下划线和反斜杠均按字面字符匹配；使用正则 `[\s\p{Z}]*` 将半角/全角空白统一视为无搜索词，自动恢复全量列表。
-- **游标与状态管理**：通过 `adapter.changeCursor(...)` 自动关闭旧游标，`onDestroy()` 传入 `null` 释放最后一个游标；`onSaveInstanceState()` 保存 `searchQuery` 以支持屏幕旋转恢复；`onResume()` 按当前搜索词刷新结果。点击、长按删除、长按修改标题均基于结果行的真实 `info.id` 构造 URI。
+实现上，SQL 模板保持固定，可变文本由两个占位参数提供；`ESCAPE` 声明与参数转义配合，避免百分号和下划线被扩张为通配。
 
-```java
-// NotesList.java - 联合匹配标题与正文，并对 LIKE 通配符显式转义
-private static final String SEARCH_SELECTION =
-        "(" + NotePad.Notes.COLUMN_NAME_TITLE + " LIKE ? ESCAPE '\\' OR "
-                + NotePad.Notes.COLUMN_NAME_NOTE + " LIKE ? ESCAPE '\\')";
+NotesList.java
 
-private void refreshNotes() {
-    String selection = null;
-    String[] selectionArgs = null;
-    boolean searching = !BLANK_QUERY.matcher(searchQuery).matches();
-    if (searching) {
-        // 先转义反斜杠，再转义 LIKE 的两个通配符；单引号由参数绑定处理。
-        String keyword = searchQuery.replace("\\", "\\\\")
-                .replace("%", "\\%").replace("_", "\\_");
-        String pattern = "%" + keyword + "%";
-        selection = SEARCH_SELECTION;
-        selectionArgs = new String[] { pattern, pattern };
-    }
-    adapter.changeCursor(getContentResolver().query(getIntent().getData(), PROJECTION,
-            selection, selectionArgs, NotePad.Notes.DEFAULT_SORT_ORDER));
-}
-```
+| 图 14：固定 SQL 模板，并以绑定参数和 ESCAPE 转义特殊字符 |
+| --- |
+| <img src="code-screenshots/T03-01.png" width="1127" alt="图 14" id="图-14"> |
 
-#### 验证结果
-构造“仅标题命中”“仅正文命中”“字面特殊字符 `O'Reilly 100% a_b notes\path`”“通配对照项”等样本完成全场景验证：搜索“数据库”同时命中正文含该词的“课程清单”与标题含该词的“数据库复习”；搜索“游标”仅命中正文含该词的“数据库复习”；筛选后编辑、改名、删除均准确作用于真实行 ID，屏幕旋转后搜索词与结果均完整保留。
+图 14 给出查询模板和转义约定。搜索词不会被拼进语句结构，因此输入中的引号或通配字符不会改变查询形状；演示库中没有百分号时，搜索“%”应得到空列表，而不是匹配全部记录。
 
-| 搜索“数据库”（标题与正文联合命中） | 搜索“游标”（仅正文命中“数据库复习”） |
+图 15、图 16 是搜索流程较早的实现，分别对应输入变化后发起查询，以及把筛选结果呈现在同一列表中。发布版重写了列表中的这段检索过程，但“标题或正文命中即保留，排序与行 ID 不变”的行为得以延续。
+
+NotesList.java
+
+| 图 15：输入变化后发起标题与正文的联合查询 |
+| --- |
+| <img src="code-screenshots/T03-02.png" width="1150" alt="图 15" id="图-15"> |
+
+NotesList.java
+
+| 图 16：将筛选结果呈现在同一列表并保留行标识 |
+| --- |
+| <img src="code-screenshots/T03-03.png" width="1114" alt="图 16" id="图-16"> |
+
+搜索入口放在原版列表工具栏中，使用系统搜索框，而不是另做一套页面。图 17 是该菜单较早的实现。
+
+list_options_menu.xml
+
+| 图 17：在列表工具栏中加入系统搜索框 |
+| --- |
+| <img src="code-screenshots/T03-04.png" width="877" alt="图 17" id="图-17"> |
+
+真机验证覆盖了正文命中、特殊字符按字面匹配和标题命中三种情形。图 18 输入 `SRP` 后，仅返回正文包含该词的《重构实践》；图 19 搜索百分号时，演示笔记中并无该字符，列表不返回记录；图 20 输入 `Road`，只命中标题含该词的 The Road Not Taken。
+
+| 图 18：输入 SRP，仅返回正文包含 SRP 的《重构实践》 | 图 19：搜索百分号，演示笔记无百分号，列表不返回记录 |
 | :---: | :---: |
-| <img src="report-assets/05-search-title-body.png" width="240" alt="标题和正文均参与搜索" /> | <img src="report-assets/06-search-body-only.png" width="240" alt="仅正文命中搜索结果" /> |
+| <img src="images/T03-01-正文命中.png" width="336" alt="图 18" id="图-18"> | <img src="images/T03-02-通配符按字面匹配.png" width="336" alt="图 19" id="图-19"> |
 
----
+| 图 20：输入 Road，只命中标题含该词的 The Road Not Taken |
+| :---: |
+| <img src="images/T03-03-标题命中.png" width="336" alt="图 20" id="图-20"> |
 
-### 3.4 扩展一（上）：列表主题美化、深浅模式切换与无黑边应用图标（T04）
+<a id="三界面与纸张列表昼夜主题白纸暖纸与编辑横线"></a>
 
-#### 设计思路
-在不引入 `AppCompat` 或第三方 UI 框架、保持 `minSdk 19` 兼容的前提下，对列表首页、修改标题弹窗、系统栏及应用桌面图标进行整体视觉重塑：
+## 三、界面与纸张：列表昼夜主题、白纸暖纸与编辑横线
 
-1. **极光柔光背景 + 液态毛玻璃卡片**：
-   - 新增自定义视图 `AuroraView`，在页面底色上绘制三团薄荷绿、天空蓝、薰衣草紫径向渐变柔光；着色器仅在 `onSizeChanged` 创建一次，逐帧平移画布以约 30 FPS 柔和漂移，窗口失焦或 API 21 以下自动退化为静态画面以兼顾性能与低版本兼容。
-   - 在 `PROJECTION` 中追加 `note` 列，卡片内清晰分为三层：粗体标题（最多两行）、折叠空白并剔除重复标题前缀的正文摘要（最多两行，搜索时自动围绕靠后命中位置截取并高亮关键词）、带按 ID 轮换五色圆点与时钟图标的相对修改时间胶囊（`今天／昨天／月日／年月日 + HH:mm`）。
-2. **原生无依赖深浅色模式与圆形揭示动画**：
-   - 新增 `ThemeHelper`，通过 `SharedPreferences("appearance")` 持久化“跟随系统 / 浅色 / 深色”三种模式。各 Activity 在 `attachBaseContext()` 中调用 `ThemeHelper.applyNightMode()` 覆盖 `Configuration.uiMode`（并将 `fontScale` 置 `0f` 避免覆盖系统字号设置），使系统自动加载 `values/` 或 `values-night/` 中的同名语义色板与资源。
-   - 点击顶部月亮／太阳按钮时，通过 `ThemeHelper.captureForReveal()` 截取旧窗口并在重建后首帧以按钮为圆心执行圆形扩散揭示动画；顶部“更多”菜单保留新建、粘贴、外观跟随系统与云备份入口，右下角渐变悬浮新建按钮随列表上滑自动收起、回滑弹出。
-3. **双插画空状态与圆角浮动改标题弹窗**：
-   - 明确区分“空笔记本”（便签画笔插画 + 引导新建文案）与“搜索无结果”（放大镜插画 + 含当前关键词提示）；`TitleEditor` 保持浮动对话框形态并升级为圆角卡片与渐变“完成”按钮，打开时自动将光标置于末尾。
-4. **自适应应用图标与黑边消除**：
-   - 经像素级检查，自定义源图标（`1024×1024`）四周存在约 `108px–120px` 的外侧留白及低透明度黑边杂点（如 `(0, 0, 0, 1)`、`alpha=253..254`），直接用作传统图标会在 Android 8.0+ 桌面裁切或暗色壁纸下出现黑边／白边。
-   - 解决方案：精确取样图标薄荷底色 `#FFCFF4F3` 作为 `ic_launcher_background` 铺满 `108dp` 自适应背景层；对内部主体（纸张、铅笔、星芒）以原底色做反混色抠图生成纯透明直通 Alpha 的 `ic_launcher_foreground.png`（`mdpi`–`xxxhdpi`）并居中放入 `66dp` 安全区，配置 `mipmap-anydpi-v26/ic_launcher.xml` 与 `ic_launcher_round.xml`；低版本（API 19–25）使用 4 倍超采样圆角矩形／圆形蒙版配合直通 Alpha（`putalpha` 而非黑色预乘混合）生成全套 `mipmap-*` 传统图标，彻底杜绝黑边。
+<a id="31-列表界面与昼夜主题"></a>
 
-#### 核心代码摘录
+### 3.1 列表界面与昼夜主题
 
-```java
-// ThemeHelper.java - 无 AppCompat 实现深浅模式覆盖，保留系统字号缩放
-static void applyNightMode(Activity activity, Context base) {
-    int mode = getMode(base);
-    if (mode == MODE_SYSTEM) {
-        return;
-    }
-    Configuration override = new Configuration();
-    // API 25 及以下 new Configuration() 会把字号设为 1.0，置 0 表示不覆盖系统字号。
-    override.fontScale = 0f;
-    int type = base.getResources().getConfiguration().uiMode
-            & Configuration.UI_MODE_TYPE_MASK;
-    int night = mode == MODE_DARK
-            ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO;
-    override.uiMode = type | night;
-    activity.applyOverrideConfiguration(override);
-}
-```
+原版一行标题难以同时看到摘要和时间，深浅外观也无法切换。本节用卡片组织信息：先建立统一的语义颜色和主题切换，再把原来简单的标题行改成卡片。卡片仍从已有查询中读取标题、正文摘要和修改时间，不必为每一张卡片单独再查一遍正文；当搜索命中发生在正文中时，可见摘要会带到命中附近，便于在深色或浅色列表里直接确认结果。空状态和夜间界面按同一布局条件切换，避免为夜间模式另做一套结构。主题切换属于应用外观，与后面按条笔记保存的色点、以及再后面的全局强调色是不同的作用域。
 
-```java
-// NotesList.java - 卡片正文摘要生成与关键词薄荷绿高亮
-private String buildPreview(String title, String note) {
-    if (note == null) {
-        return "";
-    }
-    String text = note.length() > PREVIEW_SOURCE_LIMIT
-            ? note.substring(0, PREVIEW_SOURCE_LIMIT) : note;
-    text = WHITESPACE.matcher(text).replaceAll(" ").trim();
-    String plainTitle = title == null ? "" : WHITESPACE.matcher(title).replaceAll(" ").trim();
-    if (!plainTitle.isEmpty() && text.startsWith(plainTitle)) {
-        text = text.substring(plainTitle.length()).trim();
-    }
-    if (isSearching() && !text.isEmpty()) {
-        int index = text.toLowerCase(Locale.ROOT)
-                .indexOf(searchQuery.toLowerCase(Locale.ROOT));
-        if (index > 18) {
-            text = "…" + text.substring(index - 10);
-        }
-    }
-    return text;
-}
-```
+为实现摘要，正文列进入查询投影，列表可以从同一个游标生成预览文本。图 21 是该投影较早的实现；发布版调整了查询字段的组织方式，卡片摘要仍然来自同一条查询。
 
-```xml
-<!-- res/mipmap-anydpi-v26/ic_launcher.xml - 全铺满薄荷底色 + 透明主体前景，消除桌面黑边 -->
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background" />
-    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
-</adaptive-icon>
-```
+NotesList.java
 
-#### 运行截图
+| 图 21：将正文列纳入查询投影以便生成卡片摘要 |
+| --- |
+| <img src="code-screenshots/T04-01.png" width="1080" alt="图 21" id="图-21"> |
 
-| 浅色模式极光毛玻璃列表 | 深色模式极光毛玻璃列表 | 搜索命中关键词薄荷绿高亮 |
-| :---: | :---: | :---: |
-| <img src="report-assets/07-ui-list-light.png" width="220" alt="浅色模式笔记列表" /> | <img src="report-assets/08-ui-list-dark.png" width="220" alt="深色模式笔记列表" /> | <img src="report-assets/09-ui-search-highlight.png" width="220" alt="搜索关键词高亮" /> |
+显示层在绑定卡片时生成摘要，并在需要时把修改时间放在同一张卡片里。图 22 给出列表根据游标内容组织标题、摘要与时间的实现。
 
-| 搜索无结果插画空状态 | 深色模式圆角浮动改标题弹窗 | Pixel 9 桌面自适应图标（右下角，无黑边） |
-| :---: | :---: | :---: |
-| <img src="report-assets/10-ui-search-empty.png" width="220" alt="搜索无结果空状态" /> | <img src="report-assets/11-ui-title-dialog.png" width="220" alt="修改标题浮动弹窗" /> | <img src="report-assets/23-launcher-icon.png" width="220" alt="桌面自适应应用图标" /> |
+NotesList.java
 
----
+| 图 22：根据同一游标生成标题、正文摘要和修改时间 |
+| --- |
+| <img src="code-screenshots/T04-02.png" width="1150" alt="图 22" id="图-22"> |
 
-### 3.5 扩展一（下）：正文编辑器排版优化与白纸／暖纸切换（T05）
+搜索命中发生在正文中时，摘要需要把可见片段移到关键词附近，并在结果中保留高亮。图 23 对应这一处理，使深色列表中的搜索结果仍然可读。
 
-#### 设计思路
-基于原版 `NoteEditor` 与 `LinedEditText` 升级编辑体验：顶部原生操作栏展示返回箭头、`NotePad` 品牌字样、“纸张”切换菜单、保存勾号与更多菜单；正文置于带细描边与右上角彩色书签的圆角纸张卡片内，笔记标题固定于纸面顶部，正文采用 `18sp` 字号、`6sp` 额外行距与 `20dp` 左右页边距在卡片内独立滚动。
+NotesList.java
 
-#### 核心实现（`NoteEditor.java`、`note_editor.xml`、`editor_options_menu.xml`）
-1. **自适应中文基线的柔和横线绘制**：
-   - 在 `LinedEditText.onDraw()` 中仅遍历当前可视区域的排版行，在 `layout.getLineBaseline(line) + 4dp` 处绘制柔和细横线；文字末尾以下的空白区域使用最后两行的实际基线差 `layout.getLineBaseline(last) - layout.getLineBaseline(last - 1)` 延续横线，完美兼容中文回退字体行高。
-2. **无感保态切换纸张且不推进修改时间**：
-   - 通过 `ThemeHelper.usesWarmPaper()` / `setWarmPaper()` 在全局偏好 `appearance` 中保存 `warm_paper`（独立于深浅模式：浅色提供纯白 `#FFFFFF` 与护眼浅暖纸 `#FFFAF1`，深色提供蓝灰 `#192B37` 与暖棕 `#352E2A`）。
-   - 切换纸张时 `applyPaper()` 直接更新当前卡片背景色、边框色、书签色、正文墨色与横线颜色，**不重建 Activity**，因此正在输入的未保存草稿、光标选区、滚动偏移与软键盘展开状态全部保持，且因未修改正文或标题，退出时不会误推 `modified` 时间戳。
+| 图 23：正文命中时将摘要定位到关键词附近并保留高亮 |
+| --- |
+| <img src="code-screenshots/T04-03.png" width="1150" alt="图 23" id="图-23"> |
 
-```java
-// NoteEditor.LinedEditText - 按实际基线与末行基线差续画空白区横线
-for (int line = first; line <= last; line++) {
-    ruleY = paddingTop + layout.getLineBaseline(line) + baselineGap;
-    canvas.drawLine(left, ruleY, right, ruleY, rulePaint);
-}
-if (last == layout.getLineCount() - 1) {
-    // 用实际基线间距延续空白区横线，兼容中文回退字体。
-    int step = last > 0 ? layout.getLineBaseline(last) - layout.getLineBaseline(last - 1)
-            : getLineHeight();
-    step = Math.max(1, step);
-    for (float y = ruleY + step; y < bottom; y += step) {
-        canvas.drawLine(left, y, right, y, rulePaint);
-    }
-}
-```
+昼夜外观由主题辅助类统一处理。图 24 给出主题切换相关的实现：列表在浅色与深色之间切换时，卡片颜色、背景和文字使用同一套语义色，而不各自硬编码。
 
-#### 验证结果
-除界面实测外，新增 `NoteEditorPaperTest` 自动化用例：构造 140 段中文长文并追加未保存草稿、在第 100 段设置 5 字符选区与非零滚动位置后调用纸张切换菜单，断言文本缓冲区对象不变、草稿／选区／滚动偏移／左右 20dp 页边距全部保持，且数据库中正文与 `modified` 毫秒值丝毫未变。在 API 37 与 API 19 上均通过。
+ThemeHelper.java
 
-| 浅色白纸（薄荷书签与柔和冷灰横线） | 浅色护眼暖纸（`#FFFAF1` 与暖棕书签） | 软键盘展开时输入 `alpha` → 换纸 → 续输 `beta` |
-| :---: | :---: | :---: |
-| <img src="report-assets/12-editor-white-paper.png" width="220" alt="编辑页白纸" /> | <img src="report-assets/13-editor-warm-paper.png" width="220" alt="编辑页浅暖纸" /> | <img src="report-assets/14-editor-keyboard-paper.png" width="220" alt="软键盘展开时换纸连续输入" /> |
+| 图 24：统一处理列表的昼夜主题切换 |
+| --- |
+| <img src="code-screenshots/T04-04.png" width="933" alt="图 24" id="图-24"> |
 
----
+卡片布局在列表项中同时容纳标题、摘要和时间。图 25 展示相应的界面结构，使三种信息能够出现在同一张卡片上。
 
-### 3.6 扩展二（上）：单条笔记导出为 UTF-8 纯文本（T06）
+noteslist_item.xml
 
-#### 设计思路
-充分利用 `NotePadProvider` 原有的单条笔记 `text/plain` 管道流输出（UTF-8 编码、标题 + 空行 + 正文），在列表长按菜单中增加“导出为文本”入口，通过 Android 4.4（API 19）起原生提供的存储访问框架 `Intent.ACTION_CREATE_DOCUMENT` 让用户自选保存目录与文件名，无需申请外部存储权限。
+| 图 25：卡片布局同时容纳标题、正文摘要和修改时间 |
+| --- |
+| <img src="code-screenshots/T04-05.png" width="1091" alt="图 25" id="图-25"> |
 
-#### 核心实现（`NoteExporter.java`、`NotesList.java`、`list_context_menu.xml`）
-1. **真实行 ID 绑定与重建恢复**：长按触发 `R.id.context_export` 时，直接通过 `ContentUris.withAppendedId(getIntent().getData(), info.id)` 构造源笔记 URI 并暂存于 `pendingExportUri`，同步写入 `onSaveInstanceState()`，确保在同名笔记、搜索筛选状态或等待文件选择器返回期间发生 Activity 重建时都不会混淆导出目标。
-2. **安全文件名清理**：`NoteExporter.buildSuggestedFileName()` 过滤非法路径与控制字符、去除首尾空格与点号、避免重复 `.txt.txt` 后缀、截断超长主名，空标题自动回退为“笔记.txt”。
-3. **后台流复制与落盘保证**：`NotesList` 在独立单线程 `ExecutorService` 中调用 `NoteExporter.exportNoteToUri()`，先校验并打开源端 `AssetFileDescriptor`，再以 `"wt"`（低版本或特殊提供者回退 `"w"`）打开目标输出流透传字节；`finally` 块中优先关闭输出流并向外抛出关闭异常，保证只有在真正落盘关闭完成后才回主线程提示“笔记已导出”。
+早期列表背景使用独立的绘制视图来营造氛围。图 26 是该背景较早的实现，发布版已整体重写这一绘制方式，但浅色与深色下列表需要统一衬底的设计被保留下来。
 
-```java
-// NoteExporter.java - 复用 Provider 的 text/plain 管道流并透传到系统文档 URI
-sourceAfd = openNotePlainText(resolver, sourceUri);
-input = sourceAfd.createInputStream();
-output = openWritableOutputStream(resolver, targetUri);
-byte[] buffer = new byte[COPY_BUFFER_SIZE];
-int bytesRead;
-while ((bytesRead = input.read(buffer)) != -1) {
-    output.write(buffer, 0, bytesRead);
-}
-output.flush();
-```
+AuroraView.java
 
-#### 验证结果
-在模拟器上分别实测了含中文标点与空行的多行笔记导出、两条同名不同正文笔记按 ID 精准区分导出、选择保存位置时按返回取消（不产生文件且源笔记无变化）以及搜索筛选状态下导出；并用系统外部应用 `HTML Viewer` 打开生成的 `.txt` 文件逐字核对无乱码。自动化测试 `NoteExporterTest`（5 项）在 API 37 与 API 19 上全通过。
+| 图 26：早期列表背景的绘制实现 |
+| --- |
+| <img src="code-screenshots/T04-06.png" width="1054" alt="图 26" id="图-26"> |
 
-| 长按菜单“导出为文本” | 系统文档创建器预填建议文件名 | 外部查看器核对中文多行 UTF-8 | 外部查看器核对第二条同名笔记 |
-| :---: | :---: | :---: | :---: |
-| <img src="report-assets/15-export-context-menu.png" width="185" alt="长按导出菜单" /> | <img src="report-assets/16-export-picker.png" width="185" alt="系统文档创建器" /> | <img src="report-assets/17-export-viewer-chinese.png" width="185" alt="外部查看器中文多行" /> | <img src="report-assets/18-export-viewer-same-title.png" width="185" alt="外部查看器同名笔记" /> |
+真机上先查看浅色卡片，再切换深色并查询 `SRP`。图 27 中卡片同时出现正文摘要和时间；图 28 点击外观按钮后启用深色卡片和背景；图 29 显示深色列表的搜索结果仍保留正文摘要及命中高亮，摘要、颜色与高亮共用同一次搜索结果。
 
----
-
-### 3.7 扩展二（中）：整本笔记 JSON 备份格式与严格校验（T07）
-
-#### 设计思路
-为云备份（T08）与云恢复（T09）提供统一的数据契约与零副作用校验器，沿用 Android 平台内置 `org.json` 与 `StandardCharsets.UTF_8` 实现：
-- **独立全量查询**：`NoteBackupFormat.queryAllNotes()` 直接以 `NotePad.Notes.CONTENT_URI` 和四列投影（`title`、`note`、`created`、`modified`）无条件查全库，省略本地 `_id` 与本机界面偏好，不受列表搜索状态影响。
-- **JSON 格式定义**：顶层固定包含整数 `version`（当前为 `1`）和 `notes` 数组，空库编码为 `{"version":1,"notes":[]}`。
-- **防隐式强转的严格校验**：针对 `org.json.JSONObject.getInt/getLong/getString` 会把字符串 `"1"` 或浮点数 `1.5` 静默强转的问题，解码时改用 `opt()` 配合 `instanceof` 逐字段验证真实类型与非负时间戳；用 `JSONTokener` 校验顶层对象后不存在尾随垃圾字符；字节解码开启 `CodingErrorAction.REPORT` 严格拒绝非法 UTF-8 字节序列。错误按 `ErrorCode`（`INVALID_UTF8`、`INVALID_JSON`、`UNSUPPORTED_VERSION`、`INVALID_STRUCTURE`、`INVALID_NOTE_FIELD`）精准分类，校验过程全程在内存中完成，绝不触碰数据库。
-
-```json
-{
-  "version": 1,
-  "notes": [
-    {
-      "title": "中文多行与符号",
-      "note": "第一行：包含\"双引号\"与'单引号'。\n第二行：路径 C:\\notes\\backup.json\n\n第四行：保留空行。",
-      "created": 1795250000123,
-      "modified": 1795250300456
-    }
-  ]
-}
-```
-
-#### 验证结果
-`NoteBackupFormatTest`（3 项）在 API 37 与 API 19 上验证了空库往返、4 条含中文/引号/反斜杠/空行/空串/同名异文的“查库 → UTF-8 编码 → 解码 → 逐字段对照”，以及 16 类非法输入（空串、坏 JSON、尾随字符、非法 UTF-8、未知版本、字符串/小数/负数时间戳、缺字段等）全部抛出预期 `ErrorCode` 且数据库原记录完好无损。
-
----
-
-### 3.8 扩展二（下）：HTTPS WebDAV 手动云备份与单事务云恢复（T08 & T09）
-
-#### 设计思路
-用户从列表顶部“更多”菜单进入统一的 `CloudBackupActivity` 页面，填写支持 WebDAV 的云盘（默认以坚果云为例）HTTPS 目录地址（如 `https://dav.jianguoyun.com/dav/NotePad/`）、云盘账号与第三方专用应用密码，在远端固定维护一份 `notepad-backup.json`。
-
-1. **安全与协议边界（`WebDavClient.java`、`CloudBackupActivity.java`）**：
-   - **强制 HTTPS 与防凭据泄露**：`normalizeDirectoryUrl()` 仅允许 `https://` 且拒绝查询参数和锚点；在 `HttpURLConnection` 上显式关闭自动重定向（`setInstanceFollowRedirects(false)`），防止携带 `Authorization: Basic` 请求头时被重定向到第三方域名。
-   - **密码绝不落盘**：目录地址与账号存入私有 `SharedPreferences("cloud_backup_prefs")`；专用应用密码采用 `textPassword` 掩码输入，仅驻留进程内存静态字段供本次会话复用，绝不写入磁盘、不写入状态 `Bundle`、不出现在日志或异常消息中。
-   - **超时、并发锁与状态码分类**：设置连接超时 10 秒、读取超时 15 秒，下载响应体上限 16 MB；使用进程级 `AtomicBoolean` 防止重复并发发起传输；准确区分凭据错误（`401`/`403`）、远端无备份（`404`）、目录不可用（`404`/`409`/`405`/重定向）、服务端异常（`5xx`）与网络中断／超时。
-2. **手动备份流程（T08）**：
-   - 点击“备份到云端”后在后台独立统计全库条数，弹出确认框说明总条数（空库单独警示 0 条）与覆盖远端 `notepad-backup.json` 的效果；用户确认后发起 HTTPS `PUT` 上传，仅在收到 `201`（首次创建）或 `200`/`204`（覆盖更新）且关闭连接后反馈成功及条数。
-3. **先下载校验、再确认、最后单事务恢复（T09）**：
-   - 点击“从云端恢复”后先通过 HTTPS `GET` 下载远端文件，立即在后台用 `NoteBackupFormat.decodeFromUtf8Bytes()` 完成完整格式校验；校验失败直接报错且不触碰本地数据库。
-   - 校验通过后弹窗告知远端条数及“保留本地已有笔记，仅补入缺失项”规则，用户确认后调用 `NotePadProvider.call(METHOD_RESTORE_MISSING_NOTES, ...)` 在**单次 SQLite 事务**内完成四字段 `(title, note, created, modified)` 计数比对与缺失记录插入：
-     - 本地已存在则消耗计数并跳过（保留本地原 ID 与记录）；
-     - 缺失项通过 `db.insertOrThrow()` 插入四业务字段（由 SQLite 分配本机新 ID，完整保留原始 `created` 与 `modified`）；
-     - 支持同名异文共存、完全相同多条记录按数量精准补齐，重复导入同一备份新增为 0（幂等）；
-     - 任一条写入异常时不调用 `setTransactionSuccessful()`，`endTransaction()` 自动整批回滚，确保绝不产生部分写入或破坏本地数据。
-
-#### 核心代码摘录
-
-```java
-// NotePadProvider.java - 单次 SQLite 事务内按四字段计数增量补录缺失笔记，中途失败整批回滚
-private Bundle restoreMissingNotesInTransaction(NoteBackupFormat.BackupSnapshot snapshot) {
-    SQLiteDatabase db = mOpenHelper.getWritableDatabase();
-    int restoredCount = 0;
-    int skippedCount = 0;
-
-    db.beginTransaction();
-    try {
-        // 先读取事务内当前本地笔记的四字段计数，支持同名不同正文与完全相同记录按数量补齐。
-        Map<NoteBackupFormat.NoteRecord, Integer> existingCounts = queryExistingRecordCounts(db);
-        for (NoteBackupFormat.NoteRecord record : snapshot.notes) {
-            Integer remaining = existingCounts.get(record);
-            if (remaining != null && remaining > 0) {
-                existingCounts.put(record, remaining - 1);
-                skippedCount++;
-                continue;
-            }
-            // 不传 _ID，由本机数据库分配新行号，同时原样保留备份里的创建与修改毫秒值。
-            long rowId = db.insertOrThrow(NotePad.Notes.TABLE_NAME, null, record.toContentValues());
-            if (rowId <= 0) {
-                throw new SQLException("Failed to restore note row");
-            }
-            restoredCount++;
-        }
-        db.setTransactionSuccessful();
-    } finally {
-        db.endTransaction();
-    }
-
-    if (restoredCount > 0 && getContext() != null) {
-        getContext().getContentResolver().notifyChange(NotePad.Notes.CONTENT_URI, null);
-    }
-    ...
-}
-```
-
-#### 验证结果与运行截图
-- 自动化测试 `WebDavClientTest`（6 项）与 `NoteRestoreTest`（4 项，含注入 SQLite `BEFORE INSERT` 触发器强制在第 2 条插入失败并验证第 1 条随之整批回滚）在 API 37 与 API 19 上全部通过。
-- 模拟器实测验证了非 HTTPS 拦截、密码不落盘（查验 `shared_prefs/cloud_backup_prefs.xml` 仅含 `directory_url` 与 `username`）、搜索筛选状态下仍统计全库条数确认与取消、不可达地址网络失败恢复、以及向运行中 Provider 注入恢复载荷后列表自动刷新、时间排序正确、重复恢复新增为 0 的全链路表现。
-
-| 云备份与恢复页（浅色极光毛玻璃） | 云备份与恢复页（深色极光毛玻璃） | 筛选列表下仍统计全库条数的确认框 |
-| :---: | :---: | :---: |
-| <img src="report-assets/19-cloud-page.png" width="210" alt="云备份与恢复浅色页面" /> | <img src="report-assets/19b-cloud-page-dark.png" width="210" alt="云备份与恢复深色页面" /> | <img src="report-assets/20-cloud-confirm-dialog.png" width="210" alt="云备份确认框" /> |
-
-| 事务恢复后自动刷新的列表 | 新恢复笔记的详情核对 |
+| 图 27：卡片布局、正文摘要和时间同时出现 | 图 28：点击外观按钮后启用深色卡片和背景 |
 | :---: | :---: |
-| <img src="report-assets/21-cloud-list-after-restore.png" width="220" alt="事务恢复后列表" /> | <img src="report-assets/22-cloud-restored-detail.png" width="220" alt="恢复笔记详情" /> |
+| <img src="images/T04-01-浅色列表.png" width="336" alt="图 27" id="图-27"> | <img src="images/T04-02-深色列表.png" width="336" alt="图 28" id="图-28"> |
 
----
+| 图 29：深色列表的搜索结果保留正文摘要及命中高亮 |
+| :---: |
+| <img src="images/T04-03-摘要命中.png" width="336" alt="图 29" id="图-29"> |
 
-## 四、开发过程中遇到的典型问题与解决方案
+<a id="32-白纸暖纸与编辑横线"></a>
 
-| 阶段 | 现象 | 定位原因 | 解决措施与复测结论 |
-| --- | --- | --- | --- |
-| T03 | 列表第一条笔记与顶部系统操作栏重叠 | 自定义列表根布局延伸到顶部系统区域，未预留系统栏与操作栏偏移 | 为列表根布局补充 `fitsSystemWindows`，复测首行完整落于操作栏下方且点击正常。 |
-| T04 | 动态调大 `ListView` 的 `paddingTop` 后，首张卡片仍与半透明搜索栏重叠 | `ListView` 初次布局后再改 `paddingTop` 不会自动重排首行位置，同级视图亦无法实时模糊下方文字 | 改为在全屏 `AuroraView` 之上用垂直 `LinearLayout` 依次排列透明顶部栏与 `ListView`，开启顶部 `fadingEdge`，卡片位置与滚出渐隐均恢复正常。 |
-| T04 | 浅色模式下右下角圆形新建按钮四周出现方形浅灰阴影框 | `bg_fab_shape.xml` 使用 `<layer-list>` 导致 `ViewOutlineProvider` 生成矩形轮廓 | 将按钮背景简化为单一 `oval` `<shape>`，系统自动提取圆形轮廓，方形阴影消失。 |
-| T05 | 中文多行正文的已排版区横线与下方空白区横线间距不一致 | 中文回退字体使排版行实际基线间距略大于 `getLineHeight()` 默认返回值 | 空白区续画横线改用末两行实际基线差 `layout.getLineBaseline(last) - layout.getLineBaseline(last - 1)`，整页横线间距完全一致。 |
-| T05 | 自动化测试通过后列表中残留一条测试笔记 | 旧版 `ActivityInstrumentationTestCase2.tearDown()` 会反射清空子类成员变量，导致清理阶段取不到样本 URI | 在调用 `super.tearDown()` 前将 URI、偏好和上下文保存到局部变量，等待界面空闲后清理，复测后测试库零残留。 |
-| 图标适配 | 源图标四周存在低透明度暗色留白，直接导出圆角 PNG 在浅色背景下呈一圈黑边 | 源图外缘含 `(0, 0, 0, 1)` 杂点，且普通图像合成在透明边缘发生黑色预乘混色 | API 26+ 拆分为 `#FFCFF4F3` 纯色背景层 + 反混色透明前景层；低版本用 4 倍超采样蒙版配合直通 Alpha（`putalpha`）导出，在 Pixel 9 暗色桌面与深浅双底预览中均无任何黑边或白边。 |
+### 3.2 白纸、暖纸与编辑横线
 
----
+编辑正文时需要可更换的阅读背景，但不能把纸面选择写进笔记内容，否则换一张纸就会被当成一次内容修改。本节把纸面设置从笔记中分离：编辑页选择白纸或暖纸后，刷新编辑容器和横线颜色，并依据文本布局的行高绘制线格；选择记录在应用偏好中，同一首诗重开后继续使用暖纸，数据库中的正文和修改时间保持不变。横线跟随正文的实际行距绘制，而不是按屏幕高度画固定数量，以便在不同字号和换行情况下仍然对齐。纸面角标由当前信纸的色值决定，与后面按条笔记保存的置顶书签不是同一字段。
 
-## 五、综合测试与验收总结（T10）
+横线绘制以编辑框的实际布局推导范围与基线，滚动位置、内边距和换行高度都参与计算。
 
-### 5.1 全量自动化仪器测试结果
+NoteEditor.java
 
-对最终整合完成的全部代码执行 `./gradlew installDebug installDebugAndroidTest`，并在高版本与最低支持版本两台模拟器上运行全量测试套件（`am instrument -w com.example.android.notepad.tests/android.test.InstrumentationTestRunner`）：
+| 图 30：依据编辑框实际行高与滚动位置绘制跟随正文的横线 |
+| --- |
+| <img src="code-screenshots/T05-01.png" width="1150" alt="图 30" id="图-30"> |
 
-| 测试类 | 覆盖范围 | Android 17 / API 37 (`emulator-5554`) | Android 4.4.2 / API 19 (`emulator-5562`) |
-| --- | --- | --- | --- |
-| `NotePadProviderTest` | URI/MIME、`text/plain` 管道输出、CRUD、筛选与参数绑定 | 9 项通过 | 10 项通过（含基类默认用例） |
-| `NotePadActivityTest` | `NotesList` 正常启动与实例检查 | 1 项通过 | 1 项通过 |
-| `NoteEditorPaperTest` | 140 段中文长文换纸保态、选区／滚动偏移／页边距与不改时间戳 | 1 项通过 | 1 项通过 |
-| `NoteExporterTest` | 建议文件名清理、UTF-8 中文多行格式、同名区分、覆写截断、失败保护 | 5 项通过 | 6 项通过（含基类默认用例） |
-| `NoteBackupFormatTest` | 空库往返、四字段逐项对照、16 类非法输入拒绝与零副作用 | 3 项通过 | 4 项通过（含基类默认用例） |
-| `WebDavClientTest` | HTTPS 校验与规范化、PUT/GET 请求头、状态码分类、超时与密码不泄露 | 6 项通过 | 7 项通过（含基类默认用例） |
-| `NoteRestoreTest` | 单事务合并、幂等去重、同名异文、重复按量补齐、SQLite 异常整批回滚 | 4 项通过 | 5 项通过（含基类默认用例） |
-| **合计** | **7 个测试类全量回归** | **`OK (29 tests)`，耗时 5.213s** | **`OK (34 tests)`，耗时 2.55s** |
+图 30 说明横线如何落在可见文本的基线附近，并在文本结束之后按实际行距延续，从而兼容中文行高。图 31 是同一绘制逻辑较早的实现，发布版重写了这段代码，但“横线跟随正文而不是固定栅格”的原则没有改变。
 
-### 5.2 实测范围与待补充说明
+NoteEditor.java
 
-1. **已完整验证的部分**：
-   - 应用在 API 19 至 API 37 均可正常编译安装、无崩溃启动；桌面自适应图标无黑边／白边。
-   - 基础功能（时间戳显示与精准更新、标题与正文联合搜索及特殊字符转义）与扩展一（极光毛玻璃列表、深浅色切换与圆形揭示动画、双空状态、浮动改标题弹窗、编辑器白纸／暖纸切换与中文横线排版）均已完成真界面实测与自动化测试。
-   - 扩展二中的单条 TXT 导出（含系统文档创建器与外部文本查看器核对）、整本 JSON 编解码与严格校验、WebDAV 协议封装（HTTPS、禁用重定向、超时、状态码分类、密码不落盘）及 Provider 单事务增量恢复与回滚均已完成实测与自动化验证。
-   - 回归验证了新建、保存、改标题、撤销修改、长按打开／复制／导出／删除等原有入口，均保持正常。
-2. **明确标注的未验证缺口**：
-   - **真实公网 WebDAV 云盘（如坚果云）账号端到端往返**：由于实验环境未内置私人云盘账号与第三方应用密码，尚未在真实坚果云目录上执行首次 `PUT` 上传、网页端查看 `notepad-backup.json` 以及在另一设备用真实账号 `GET` 下载恢复的公网实测。后续只需在 `CloudBackupActivity` 中填入测试用坚果云目录地址（如 `https://dav.jianguoyun.com/dav/NotePad/`）、账号与第三方应用专用密码即可直接复测。
+| 图 31：较早的横线绘制实现，按文本布局计算基线 |
+| --- |
+| <img src="code-screenshots/T05-02.png" width="1150" alt="图 31" id="图-31"> |
 
----
+白纸与暖纸的选择保存在应用偏好中，由主题辅助类读写。图 32 是该偏好较早的实现；切换纸张只更新当前编辑容器和横线颜色，不重建界面，也不写入笔记内容。
 
-## 六、快速构建与运行指南
+ThemeHelper.java
 
-```powershell
-# 1. 构建 Debug 应用包与自动化测试包
-.\gradlew assembleDebug assembleDebugAndroidTest
+| 图 32：在应用偏好中记录白纸或暖纸选择 |
+| --- |
+| <img src="code-screenshots/T05-03.png" width="994" alt="图 32" id="图-32"> |
 
-# 2. 安装至已连接的 Android 设备或模拟器
-.\gradlew installDebug
+编辑页菜单提供纸张切换入口。图 33 给出相应的菜单项，使用户可以在当前诗文上改换纸面。
 
-# 3. 运行全部 7 个仪器测试类
-.\gradlew connectedDebugAndroidTest
-```
+editor_options_menu.xml
 
-> **提示**：体验 WebDAV 云备份与恢复功能时，请先在支持 WebDAV 的云盘（如坚果云）中创建可写文件夹并生成第三方应用专用密码，在应用列表右上角“更多 → 云备份与恢复”中填写 HTTPS 目录地址、账号及专用应用密码即可开始备份或恢复。
+| 图 33：编辑页菜单中的白纸与暖纸切换入口 |
+| --- |
+| <img src="code-screenshots/T05-04.png" width="1150" alt="图 33" id="图-33"> |
+
+真机打开《登鹳雀楼》，先看到初始纸张与横线，再切换为暖纸并重开。图 34 至图 36 表明暖纸得以保持，同一笔记的正文和修改时间没有被推进。
+
+| 图 34：诗文编辑器初始纸张与横线 | 图 35：在同一首诗上切换到暖纸 |
+| :---: | :---: |
+| <img src="images/T05-01-白纸.png" width="336" alt="图 34" id="图-34"> | <img src="images/T05-02-暖纸.png" width="336" alt="图 35" id="图-35"> |
+
+| 图 36：重开后暖纸仍生效，数据库修改时间未推进 |
+| :---: |
+| <img src="images/T05-03-重开保留暖纸.png" width="336" alt="图 36" id="图-36"> |
+
+<a id="四文件导出与云备份单条-txt整本-jsonwebdav-备份与事务恢复"></a>
+
+## 四、文件导出与云备份：单条 TXT、整本 JSON、WebDAV 备份与事务恢复
+
+<a id="41-单条笔记导出为-txt"></a>
+
+### 4.1 单条笔记导出为 TXT
+
+阅读或分享一条笔记时，需要把当前内容写成普通文本文件，而又不必为此改动数据库，也不应和整本云备份混在同一条路径里。本节的做法是：长按操作通过真实笔记 ID 找到源内容 URI，调用系统文档创建器让用户选择保存位置，再由应用通过 `ContentResolver` 把 UTF-8 文本写入返回的目标 URI。导出的是当前一条笔记的纯文本，目标位置由系统文件创建器返回；复制到剪贴板是另外一条入口，整本快照由下一节管理。该功能最初在并行开发线上完成，因此本节界面截图仍保留当时的列表样式。
+
+上下文菜单按条目 ID 选中待导出的记录，再调用导出入口。导出操作与当前是否正在搜索无关，避免只导出筛选结果中的“可见副本”而找错行。
+
+NotesList.java
+
+| 图 37：按条目标识从上下文菜单启动单条文本导出 |
+| --- |
+| <img src="code-screenshots/T06-01.png" width="1150" alt="图 37" id="图-37"> |
+
+图 37 是该入口较早的实现。发布版调整了列表操作的组织方式，但导出仍然针对真实笔记 ID。图 38、图 39 给出发布版中启动系统文件创建器、并在用户选定目标后继续写入的过程。
+
+NotesList.java
+
+| 图 38：调用系统文件创建器并预填导出文件名 |
+| --- |
+| <img src="code-screenshots/T06-02.png" width="1150" alt="图 38" id="图-38"> |
+
+NotesList.java
+
+| 图 39：在用户选定目标后把笔记内容交给导出器写入 |
+| --- |
+| <img src="code-screenshots/T06-03.png" width="1150" alt="图 39" id="图-39"> |
+
+具体的读写集中在导出器中。图 40、图 41 分别说明如何从内容 URI 读取标题与正文，以及如何按 UTF-8 写入目标文件。写入完成后回到笔记列表，数据库记录本身不被修改。
+
+NoteExporter.java
+
+| 图 40：从内容 URI 读取待导出的标题与正文 |
+| --- |
+| <img src="code-screenshots/T06-04.png" width="1150" alt="图 40" id="图-40"> |
+
+NoteExporter.java
+
+| 图 41：将标题与正文按 UTF-8 写入系统返回的目标文件 |
+| --- |
+| <img src="code-screenshots/T06-05.png" width="1150" alt="图 41" id="图-41"> |
+
+真机长按《登鹳雀楼》，经系统文档创建器保存 TXT。图 42 中上下文菜单出现“导出为文本”；图 43 中系统文件创建器预填诗歌标题和 `txt` 后缀；图 44 显示系统完成文档创建后回到笔记列表。导出文件经核对，UTF-8 文本同时含有《登鹳雀楼》标题和诗句。
+
+| 图 42：长按《登鹳雀楼》，上下文菜单出现导出为文本 | 图 43：系统文件创建器预填诗歌标题和 txt 后缀 |
+| :---: | :---: |
+| <img src="images/T06-01-导出入口.png" width="336" alt="图 42" id="图-42"> | <img src="images/T06-02-系统保存对话框.png" width="336" alt="图 43" id="图-43"> |
+
+| 图 44：系统创建文档后回到笔记列表 |
+| :---: |
+| <img src="images/T06-03-导出完成.png" width="336" alt="图 44" id="图-44"> |
+
+<a id="42-整本-json-备份格式"></a>
+
+### 4.2 整本 JSON 备份格式
+
+单条 TXT 只适合阅读一份文本，不能把多条笔记的创建时间和修改时间完整带到另一台设备。本节先形成可校验的跨设备契约：把本地数据投影为 v1 快照，包含版本号与 `notes` 数组，每条记录只含 `title`、`note`、`created`、`modified` 四个字段。序列化使用 UTF-8；解码时分层检查顶层结构、版本、数组元素和字段类型，不合格的输入不得进入写库流程。本机行 ID 不进入快照，由恢复目标重新分配，这样同一份备份可以落到另一台设备而不发生主键冲突。编码、校验及回滚准备是后台行为。该阶段没有独立备份界面，证据来自同阶段输入和设备仪器测试；列表截图只用于标识当时的演示数据。
+
+编解码使用不可变记录组合对象，避免写流时从界面实时读取可变状态。
+
+NoteBackupFormat.java
+
+| 图 45：定义跨设备快照的四个业务字段与版本契约 |
+| --- |
+| <img src="code-screenshots/T07-01.png" width="1150" alt="图 45" id="图-45"> |
+
+图 45 给出 v1 快照的字段约定。后续 WebDAV 上传和下载都使用这一格式，而不把置顶、色点或笔记形态写入这份契约。图 46、图 47 展示将本地笔记编码为 UTF-8 JSON、以及按层次校验输入结构的实现。
+
+NoteBackupFormat.java
+
+| 图 46：将本地笔记编码为带版本号的 UTF-8 JSON 快照 |
+| --- |
+| <img src="code-screenshots/T07-02.png" width="1150" alt="图 46" id="图-46"> |
+
+NoteBackupFormat.java
+
+| 图 47：分层校验快照的顶层结构、版本和字段类型 |
+| --- |
+| <img src="code-screenshots/T07-03.png" width="1150" alt="图 47" id="图-47"> |
+
+校验失败时不得部分写库。图 48 给出对异常结构的拒绝路径，为后面的事务恢复准备“先校验、后写入”的边界。图 49 是对应的仪器测试，覆盖快照往返、四字段完整性以及异常输入。
+
+NoteBackupFormat.java
+
+| 图 48：拒绝不合格的快照结构以免错误数据进入写库 |
+| --- |
+| <img src="code-screenshots/T07-04.png" width="1150" alt="图 48" id="图-48"> |
+
+NoteBackupFormatTest.java
+
+| 图 49：校验快照往返、四字段完整性与异常输入 |
+| --- |
+| <img src="code-screenshots/T07-05.png" width="1150" alt="图 49" id="图-49"> |
+
+在实现该编解码器时的应用包上运行该测试，结果为 `OK (3 tests)`，用时 0.061 秒。图 50 是当时的笔记首页，用于交代演示数据；编解码结果由上述仪器测试核对。
+
+| 图 50：编解码器落地时的笔记首页，后台功能通过仪器测试核对 |
+| :---: |
+| <img src="images/T07-01-同阶段演示库.png" width="336" alt="图 50" id="图-50"> |
+
+<a id="43-webdav-整本备份"></a>
+
+### 4.3 WebDAV 整本备份
+
+有了可校验的快照之后，还需要一条把整本笔记送到远端的路径。本节在用户确认后发起 HTTPS 上传：打开云备份页，读取 HTTPS 目录和应用专用密码，后台查询并生成快照，得到记录数量后由用户确认目标和范围，再上传固定文件。目录和用户名可以记忆，应用密码只用于当次请求，不写入偏好，避免专用密码落盘。上传的是上一节定义的整本 JSON，而不是逐条 TXT。本节从真机向专用测试目录写入，报告保留文件名、响应信息和快照字段。
+
+CloudBackupActivity.java
+
+| 图 51：仅将目录和用户名写入偏好，不保存应用密码 |
+| --- |
+| <img src="code-screenshots/T08-01.png" width="1150" alt="图 51" id="图-51"> |
+
+图 51 说明偏好只保存目录和用户名。图 52 给出密码读取与当次请求配置的范围：密码停留在本次页面和调用内，请求结束后不再持久化。
+
+CloudBackupActivity.java
+
+| 图 52：在当次页面内读取密码并配置请求 |
+| --- |
+| <img src="code-screenshots/T08-02.png" width="1064" alt="图 52" id="图-52"> |
+
+用户确认后再启动上传。图 53 展示确认环节：应用先列出将要上传的笔记数量，避免在未确认时把快照直接送到远端。
+
+CloudBackupActivity.java
+
+| 图 53：确认上传目标与笔记数量后再发起备份 |
+| --- |
+| <img src="code-screenshots/T08-03.png" width="1150" alt="图 53" id="图-53"> |
+
+传输由 WebDAV 客户端完成。图 54、图 55 给出按 HTTPS 发送固定文件、并根据状态码区分结果的实现，以便把认证失败、网络错误和成功写入区分开。
+
+WebDavClient.java
+
+| 图 54：通过 HTTPS 将整本快照上传为固定文件 |
+| --- |
+| <img src="code-screenshots/T08-04.png" width="1150" alt="图 54" id="图-54"> |
+
+WebDavClient.java
+
+| 图 55：根据响应状态区分上传成功与各类错误 |
+| --- |
+| <img src="code-screenshots/T08-05.png" width="1150" alt="图 55" id="图-55"> |
+
+在真机表单中输入专用目录并确认备份后，服务端生成固定文件 `notepad-backup.json`。图 56 是确认上传前的数量提示，图 57 是上传到真实 WebDAV 后的成功状态。
+
+| 图 56：确认上传之前，应用列出要上传的笔记数量 | 图 57：应用上传到真实 WebDAV 后显示成功状态 |
+| :---: | :---: |
+| <img src="images/T08-01-备份确认.png" width="336" alt="图 56" id="图-56"> | <img src="images/T08-02-真实云端备份成功.png" width="336" alt="图 57" id="图-57"> |
+
+<a id="44-webdav-下载与事务恢复"></a>
+
+### 4.4 WebDAV 下载与事务恢复
+
+备份之外还需要可重复执行的恢复，并且不能在失败时留下半成品数据。本节采取“先验内容，再补齐本地缺失记录”的策略：恢复入口从同目录下载快照，解码和校验完成后才弹出写库确认；确认后由 Provider 在一次 SQLite 事务中合并。匹配按完整四字段及出现次数进行，因此重复恢复是幂等的；若目标库中已有同名但正文不同的记录，事务会保留本地记录，并补入快照中的不同记录。下载失败、远端文件不存在或认证错误都保留给上层处理，不会直接改库。恢复只补齐 v1 契约中的四个内容字段，本机行 ID 由目标库重新分配。
+
+WebDavClient.java
+
+| 图 58：下载固定快照并以状态码和读取上限控制响应 |
+| --- |
+| <img src="code-screenshots/T09-01.png" width="1150" alt="图 58" id="图-58"> |
+
+图 58 给出下载路径：以状态码和读取上限约束响应，避免把不完整或异常的内容交给解码器。图 59、图 60 展示云备份页在校验通过后弹出写库确认，以及把确认后的快照交给恢复流程；确认出现时，本地库仍应保持确认前的状态。
+
+CloudBackupActivity.java
+
+| 图 59：快照校验通过后弹出写库确认 |
+| --- |
+| <img src="code-screenshots/T09-02.png" width="1150" alt="图 59" id="图-59"> |
+
+CloudBackupActivity.java
+
+| 图 60：用户确认后再把快照交给恢复流程 |
+| --- |
+| <img src="code-screenshots/T09-03.png" width="1150" alt="图 60" id="图-60"> |
+
+合并前仍使用同一套四字段契约判断记录是否已经存在。图 61 给出按标题、正文、创建时间和修改时间比较出现次数的实现。图 62 是 Provider 中的单次事务写入：新增、跳过或在异常时整批回滚，都发生在同一事务里。
+
+NoteBackupFormat.java
+
+| 图 61：按四个字段及出现次数判断记录是否已存在 |
+| --- |
+| <img src="code-screenshots/T09-04.png" width="1150" alt="图 61" id="图-61"> |
+
+NotePadProvider.java
+
+| 图 62：在一次 SQLite 事务中合并快照并在异常时整批回滚 |
+| --- |
+| <img src="code-screenshots/T09-05.png" width="1150" alt="图 62" id="图-62"> |
+
+真机在隔离的空库上启动同版本云恢复。图 63 显示恢复前数据库为空；图 64 在真实 WebDAV 校验通过后出现写库确认，并核对本机仍是空库；图 65 确认后同一事务补录五条演示笔记。再次恢复同一快照时，图 66 显示新增零条，四字段与第一次恢复后逐项一致。退出恢复页后，图 67、图 68 表明首页列出五条已恢复的标题，打开《登鹳雀楼》仍可读取原来的诗句和标题。真实 WebDAV 端到端仪器用例通过：首次恢复五条，重复恢复新增零条。
+
+| 图 63：隔离应用数据库为空，随后启动同版本云恢复界面 | 图 64：真实 WebDAV 校验通过后出现写库确认，核对本地仍是空库 |
+| :---: | :---: |
+| <img src="images/T09-01-恢复前空库.png" width="336" alt="图 63" id="图-63"> | <img src="images/T09-02-下载后写入确认.png" width="336" alt="图 64" id="图-64"> |
+
+| 图 65：确认后同一事务补录五条演示笔记 | 图 66：重复恢复显示新增零条，四字段与第一次恢复后逐项一致 |
+| :---: | :---: |
+| <img src="images/T09-03-事务恢复结果.png" width="336" alt="图 65" id="图-65"> | <img src="images/T09-04-第二次恢复去重.png" width="336" alt="图 66" id="图-66"> |
+
+| 图 67：退出恢复页后首页显示五条已恢复的标题 | 图 68：打开恢复的《登鹳雀楼》，诗句和原来的标题仍可读取 |
+| :---: | :---: |
+| <img src="images/T09-05-恢复后的标题列表.png" width="336" alt="图 67" id="图-67"> | <img src="images/T09-06-恢复后打开诗文.png" width="336" alt="图 68" id="图-68"> |
+
+<a id="五界面整合与图标"></a>
+
+## 五、界面整合与图标
+
+<a id="51-整合版面与应用图标"></a>
+
+### 5.1 整合版面与应用图标
+
+界面编辑与导出、云备份最初在并行开发线上推进，需要把已经稳定的入口对齐到同一套版面中，使主题、搜索、卡片和云备份可以同时到达，而不是维持两套互不相通的界面。本节关注公共入口和系统图标：启动器同时挂普通图标和圆形图标，并按系统版本提供适配资源；云备份页改用与首页一致的主题和卡片布局；列表衬底改为点阵绘制。功能级的导出、备份和恢复验证沿用第四章的记录，系统级回归见第八章。
+
+清单文件同时声明普通和圆形启动图标。该改动影响启动器入口及应用信息中的图标呈现。
+
+AndroidManifest.xml
+
+| 图 69：同时声明普通启动图标和圆形自适应图标 |
+| --- |
+| <img src="code-screenshots/T10-01.png" width="873" alt="图 69" id="图-69"> |
+
+图 69 给出清单中的图标配置。图 70 是自适应图标资源，用于在支持该机制的系统上铺满背景并放置前景，减少桌面图标出现黑边的情况。
+
+ic_launcher.xml
+
+| 图 70：自适应图标的背景与前景配置 |
+| --- |
+| <img src="code-screenshots/T10-02.png" width="1019" alt="图 70" id="图-70"> |
+
+云备份设置页在整合后改用与首页一致的卡片和主题。图 71 展示该页的布局片段，使备份入口不再游离于列表外观之外。
+
+activity_cloud_backup.xml
+
+| 图 71：云备份页采用与首页一致的主题和卡片布局 |
+| --- |
+| <img src="code-screenshots/T10-03.png" width="1040" alt="图 71" id="图-71"> |
+
+列表衬底由点阵背景视图绘制。图 72 给出点阵绘制的实现，首页在整合后显示出与早期氛围背景不同的纸面底纹。
+
+PaperBackdropView.java
+
+| 图 72：为整合后的列表绘制点阵底纹 |
+| --- |
+| <img src="code-screenshots/T10-04.png" width="1150" alt="图 72" id="图-72"> |
+
+整合后的首页仍保留搜索与卡片，并把云备份等入口放在同一套界面里。图 73 对应列表中把这些公共入口组织到一起的实现。
+
+NotesList.java
+
+| 图 73：在整合后的首页中组织搜索、卡片与备份等公共入口 |
+| --- |
+| <img src="code-screenshots/T10-05.png" width="1150" alt="图 73" id="图-73"> |
+
+真机打开整合后的首页和备份页，主题与 WebDAV 入口同时可用。图 74 保留搜索与卡片，并显示点阵底纹；图 75 中云备份设置页采用整合后的主题和卡片布局；图 76 是系统应用详情中的应用名称与启动图标。
+
+| 图 74：整合版保留搜索与卡片，显示点阵底纹 | 图 75：云备份设置页采用整合版的主题和卡片布局 |
+| :---: | :---: |
+| <img src="images/T10-01-整合后的首页.png" width="336" alt="图 74" id="图-74"> | <img src="images/T10-02-整合版云备份页.png" width="336" alt="图 75" id="图-75"> |
+
+| 图 76：Android 应用详情显示整合后应用的名称与启动图标 |
+| :---: |
+| <img src="images/T10-03-系统应用图标.png" width="336" alt="图 76" id="图-76"> |
+
+<a id="六编辑体验与笔记整理"></a>
+
+## 六、编辑体验与笔记整理
+
+<a id="61-应用语言与本地化时间"></a>
+
+### 6.1 应用语言与本地化时间
+
+界面文案和日期格式应当可以随使用语言切换，但笔记标题与正文是用户写入的内容，不能被翻译或改写。本节把资源语言与笔记内容分开：语言选项写进应用偏好，界面重新附着相应语言的资源；日期显示读取应用当前语言环境，标题与正文仍按原存储字符串呈现。中文、英文和日文各用独立资源目录，以保证首页和后续编辑组件读取到同一套语言映射。该设置只影响界面和本地化时间，不改变数据库中的内容字段，也不要求笔记本身使用某种语言。
+
+ThemeHelper.java
+
+| 图 77：将候选语言规范化保存，并由统一映射得到界面语言 |
+| --- |
+| <img src="code-screenshots/T11-01.png" width="1150" alt="图 77" id="图-77"> |
+
+图 77 说明语言偏好的保存与解析过程，使列表和编辑组件使用同一语言环境。图 78 给出列表读取该设置并刷新界面文案的实现。
+
+NotesList.java
+
+| 图 78：按应用语言刷新列表文案和相关界面 |
+| --- |
+| <img src="code-screenshots/T11-02.png" width="1107" alt="图 78" id="图-78"> |
+
+修改时间的展示跟随应用语言，而不是固定写成某一种格式。图 79 给出本地化日期格式化的实现；图 80 是日文等独立资源中的界面字符串示例。
+
+LocaleDateFormatter.java
+
+| 图 79：按应用语言格式化列表中的修改时间 |
+| --- |
+| <img src="code-screenshots/T11-03.png" width="1087" alt="图 79" id="图-79"> |
+
+strings.xml
+
+| 图 80：为中文、英文和日文提供独立的界面字符串资源 |
+| --- |
+| <img src="code-screenshots/T11-04.png" width="1150" alt="图 80" id="图-80"> |
+
+真机从中文界面选择日本語后，界面和修改时间改用日语表达，笔记标题保持原样。图 81 显示应用内可选中文、英文和日本語；图 82 中同一批笔记的标题未变，列表和时间格式已切换为日语。
+
+| 图 81：应用内可选中文、英文、日本語 | 图 82：同一批笔记保持标题，界面与时间格式切换为日语 |
+| :---: | :---: |
+| <img src="images/T11-01-语言设置.png" width="336" alt="图 81" id="图-81"> | <img src="images/T11-02-日语列表.png" width="336" alt="图 82" id="图-82"> |
+
+<a id="62-多信纸与线格"></a>
+
+### 6.2 多信纸与线格
+
+白纸和暖纸只解决了两种底色，实际阅读还需要可重复选择的纸面风格和线格，同时又不能把这些选择写进笔记正文。本节用固定键配置纸面风格：在样式面板中集中提供六种信纸和八种线格，可用键以及键到资源的映射集中在偏好类中；编辑器只读取当前配置并重画，不改笔记内容。固定顺序使面板显示和持久值能够对应，同一选择在昼夜配置中读取对应资源。该偏好属于应用级纸面样式，与单条笔记的色点、置顶书签相互独立。
+
+偏好类列举信纸值与线格值，并完成值到资源的映射。
+
+EditorStylePrefs.java
+
+| 图 83：列举信纸与线格的可选值并保持固定顺序 |
+| --- |
+| <img src="code-screenshots/T12-01.png" width="1150" alt="图 83" id="图-83"> |
+
+图 83、图 84 给出可选值及其资源映射。编辑器读取当前键后重画纸面和线格；图 85 是该读取与重画过程较早的实现，发布版重写了这段代码，但编辑器仍然只消费配置、不改写笔记。
+
+EditorStylePrefs.java
+
+| 图 84：将信纸和线格键映射到昼夜模式下的对应资源 |
+| --- |
+| <img src="code-screenshots/T12-02.png" width="1073" alt="图 84" id="图-84"> |
+
+NoteEditor.java
+
+| 图 85：较早的信纸应用实现，读取配置后重画纸面 |
+| --- |
+| <img src="code-screenshots/T12-03.png" width="1150" alt="图 85" id="图-85"> |
+
+图 86 给出发布版中按当前信纸和线格重画编辑区的实现。图 87 是样式面板的布局，集中展示纸张选项和格线选项。
+
+NoteEditor.java
+
+| 图 86：按当前信纸和线格重画编辑区而不修改笔记内容 |
+| --- |
+| <img src="code-screenshots/T12-04.png" width="1140" alt="图 86" id="图-86"> |
+
+dialog_editor_style.xml
+
+| 图 87：样式面板中的纸张选项与格线选项 |
+| --- |
+| <img src="code-screenshots/T12-05.png" width="920" alt="图 87" id="图-87"> |
+
+真机打开纸张与线格设置，选择另一种信纸后，诗歌布局随样式变化。图 88 展示面板中的纸张和格线选项，图 89 是切换信纸后回到同一首诗的效果。
+
+| 图 88：样式面板展示纸张选项和格线选项 | 图 89：切换信纸后回到同一首诗 |
+| :---: | :---: |
+| <img src="images/T12-01-纸张与线格面板.png" width="336" alt="图 88" id="图-88"> | <img src="images/T12-02-选中信纸后的诗文.png" width="336" alt="图 89" id="图-89"> |
+
+<a id="63-字体字号墨色行距与字数"></a>
+
+### 6.3 字体、字号、墨色、行距与字数
+
+除了纸面，阅读体验还取决于字体、字号、墨色和行距。这些参数同样不应写入笔记内容，否则调整排版就会被当成一次编辑。本节把阅读参数交给编辑器：使用合法键与字号范围管理偏好，编辑器把保存值应用于字体、行距和墨色；编辑过程中统计字数与行数，并在底部展示，便于一边调整排版一边查看文本规模。字号被限制在支持区间内，旧偏好中的异常值也须经过限制后才影响界面；墨色键经过同类校验，避免非法值破坏显示。
+
+EditorStylePrefs.java
+
+| 图 90：读取字号并限制在支持区间内 |
+| --- |
+| <img src="code-screenshots/T13-01.png" width="1150" alt="图 90" id="图-90"> |
+
+图 90 说明字号在写入和读取时都经过范围限制。图 91 给出墨色等排版键的校验，保证只有合法值会被应用到编辑器。
+
+EditorStylePrefs.java
+
+| 图 91：校验墨色等排版键，避免非法值影响显示 |
+| --- |
+| <img src="code-screenshots/T13-02.png" width="1068" alt="图 91" id="图-91"> |
+
+编辑器读取合法偏好后，将其应用到字体、行距和墨色，并在底部更新字数与行数。图 92 对应这一应用过程；图 93 是样式面板中字体、字号、墨色和行距等控件的布局。
+
+NoteEditor.java
+
+| 图 92：将字体、字号、墨色和行距应用到编辑区并统计字数 |
+| --- |
+| <img src="code-screenshots/T13-03.png" width="1150" alt="图 92" id="图-92"> |
+
+dialog_editor_style.xml
+
+| 图 93：样式面板中的字体、字号、墨色和行距控件 |
+| --- |
+| <img src="code-screenshots/T13-04.png" width="1150" alt="图 93" id="图-93"> |
+
+真机打开样式并提高字号后，诗文重新排版，页面仍可查看字数统计。图 94 显示面板中的排版控件，图 95 是调整字号之后的诗文和底部字数、行数。
+
+| 图 94：面板提供字体、字号、墨色和行距 | 图 95：调整字号之后诗文重新排版，底部仍显示字数与行数 |
+| :---: | :---: |
+| <img src="images/T13-01-排版样式控件.png" width="336" alt="图 94" id="图-94"> | <img src="images/T13-02-放大诗文及字数.png" width="336" alt="图 95" id="图-95"> |
+
+<a id="64-可选-markdown"></a>
+
+### 6.4 可选 Markdown
+
+部分札记需要标题、引用、列表、代码和待办等结构，但并非所有笔记都适合一打开就进入格式编辑。本节把 Markdown 做成可选能力：输入区始终保留源文本；编辑态用样式标记做高亮，阅读态把标题、引用、列表、代码和待办转换为适合阅读的呈现；快捷工具向当前选区写入原始 Markdown 符号，而不是直接改掉存储格式。此时开关落在全局偏好中，默认关闭，因此各条笔记暂时共用同一个开关。其后改为按笔记保存开关，再后来文档形态自带 Markdown 体验，三次演进的职责不同，本节只讨论全局可选的实现。
+
+EditorStylePrefs.java
+
+| 图 96：在应用偏好中保存全局 Markdown 开关，默认关闭 |
+| --- |
+| <img src="code-screenshots/T14-01.png" width="1150" alt="图 96" id="图-96"> |
+
+图 96 给出全局开关的保存方式。编辑器根据该开关决定是否启用高亮和格式工具；图 97 是这一判断较早的实现，发布版重写了编辑器中的相应逻辑，开关的作用仍是控制当前编辑体验。
+
+NoteEditor.java
+
+| 图 97：较早的实现：按全局开关启用编辑高亮和格式工具 |
+| --- |
+| <img src="code-screenshots/T14-02.png" width="1150" alt="图 97" id="图-97"> |
+
+高亮作用在源文本之上，不把渲染结果写回数据库。图 98 给出编辑态为标题、引用和待办等结构添加样式的实现；图 99 给出阅读态把这些结构转换成阅读呈现的实现。
+
+MarkdownStyler.java
+
+| 图 98：在编辑态为 Markdown 结构添加高亮样式 |
+| --- |
+| <img src="code-screenshots/T14-03.png" width="1150" alt="图 98" id="图-98"> |
+
+MarkdownRenderer.java
+
+| 图 99：在阅读态渲染标题、引用、列表、代码和待办 |
+| --- |
+| <img src="code-screenshots/T14-04.png" width="1150" alt="图 99" id="图-99"> |
+
+快捷工具向当前选区写入原始符号，以便源文本仍然可编辑。图 100 对应插入工具的实现。
+
+NoteEditor.java
+
+| 图 100：快捷工具向当前选区写入原始 Markdown 符号 |
+| --- |
+| <img src="code-screenshots/T14-05.png" width="1150" alt="图 100" id="图-100"> |
+
+真机在《重构实践》中切换 Markdown 并进入预览，同一文本依次呈现纯文本、编辑高亮和阅读渲染。图 101 中开关关闭时，标题、引用与待办源码按普通文本显示；图 102 启用后出现格式栏和高亮；图 103 在阅读态渲染小标题、待办与代码。
+
+| 图 101：开关关闭时，标题、引用与待办源码按普通文本显示 | 图 102：启用 Markdown 后显示格式栏和高亮 |
+| :---: | :---: |
+| <img src="images/T14-01-普通文本模式.png" width="336" alt="图 101" id="图-101"> | <img src="images/T14-02-Markdown编辑工具.png" width="336" alt="图 102" id="图-102"> |
+
+| 图 103：阅读态渲染小标题、待办与代码 |
+| :---: |
+| <img src="images/T14-03-阅读预览.png" width="336" alt="图 103" id="图-103"> |
+
+<a id="65-删除确认与复制正文"></a>
+
+### 6.5 删除确认与复制正文
+
+删除是不可轻易撤回的操作，复制则应得到一份可直接粘贴的纯文本，而不应和要求整本备份的快照格式混在一起。本节在列表和编辑页都提供删除确认：删除作用在单条内容 URI 上，确认文案读取标题，取消后记录保持不变，确认后只删除指定的那一条。复制把标题与正文合成可读的纯文本并交给系统剪贴板；原有的粘贴入口仍兼容旧的 URI 方式。构造复制文本时，需分清标题为空、正文为空和都有内容的情形；换行只是复制文本的一部分，数据库正文字段仍保持独立。
+
+NotesList.java
+
+| 图 104：按标题和正文是否为空构造便于粘贴的纯文本 |
+| --- |
+| <img src="code-screenshots/T15-01.png" width="984" alt="图 104" id="图-104"> |
+
+图 104 说明复制文本的拼接规则。图 105 给出把该文本放入系统剪贴板的实现；图 106 是列表侧删除确认的入口，确认文案带上当前标题。
+
+NotesList.java
+
+| 图 105：将标题与正文放入系统剪贴板 |
+| --- |
+| <img src="code-screenshots/T15-02.png" width="1150" alt="图 105" id="图-105"> |
+
+NotesList.java
+
+| 图 106：列表删除前弹出带有笔记标题的确认 |
+| --- |
+| <img src="code-screenshots/T15-03.png" width="1150" alt="图 106" id="图-106"> |
+
+编辑页同样提供删除确认，避免在正文界面上误删。图 107 是该确认较早的实现；发布版调整了编辑页操作的组织方式，确认后再针对单条 URI 执行删除的原则仍然适用。图 108 给出编辑页中与删除或复制相关的处理。
+
+NoteEditor.java
+
+| 图 107：编辑页删除确认的较早实现 |
+| --- |
+| <img src="code-screenshots/T15-04.png" width="1089" alt="图 107" id="图-107"> |
+
+NoteEditor.java
+
+| 图 108：编辑页按单条内容 URI 处理删除或复制 |
+| --- |
+| <img src="code-screenshots/T15-05.png" width="1150" alt="图 108" id="图-108"> |
+
+真机复制《登鹳雀楼》后，在已聚焦的新建编辑框中使用系统粘贴，标题及诗句完整可读，如图 109 所示；应用菜单中“粘贴为新笔记”的直接入口在本轮仍待查，本节不以该入口的结果作为结论。图 110 的删除确认显示《登鹳雀楼》标题；图 111 取消确认后标题仍在，数据库记录及时间逐项相同；图 112 确认删除实验副本《提炼函数》后，原来的五条示例与时间保持一致。图 113 是在《登鹳雀楼》上执行复制后的反馈。
+
+| 图 109：在已聚焦的新建编辑框使用系统粘贴，《登鹳雀楼》标题及诗句完整可读 | 图 110：删除确认显示《登鹳雀楼》标题 |
+| :---: | :---: |
+| <img src="images/T15-01-复制后粘贴.png" width="336" alt="图 109" id="图-109"> | <img src="images/T15-02-确认删除.png" width="336" alt="图 110" id="图-110"> |
+
+| 图 111：取消确认后标题仍在，数据库记录及时间逐项相同 | 图 112：确认删除实验副本《提炼函数》，原来的五条示例与时间保持一致 |
+| :---: | :---: |
+| <img src="images/T15-03-取消后原笔记仍在.png" width="336" alt="图 111" id="图-111"> | <img src="images/T15-04-确认后只删除目标.png" width="336" alt="图 112" id="图-112"> |
+
+| 图 113：在《登鹳雀楼》上执行复制后显示复制反馈 |
+| :---: |
+| <img src="images/T15-05-复制到剪贴板反馈.png" width="336" alt="图 113" id="图-113"> |
+
+<a id="66-撤销与保存状态"></a>
+
+### 6.6 撤销与保存状态
+
+编辑过程中需要随时知道当前改动是否已经写入，并且撤销应当回到打开时的内容，而不是离开编辑页。本节让更改是否写入可见：编辑器记录打开时的标题、正文和时间，同时以当前输入与已保存文本的比较推导状态；撤销恢复进入时的数据与时间，并继续留在编辑页。顶栏使用首行标题，空白时用默认标题。首行可以施加粗体、字号和可选的衬线样式，但这些样式不混入 SQLite 中的纯文本，标题和正文仍按原来的首行规则拆分。撤销与保存状态只作用于当前这条笔记的内容时间，不会因为显示状态变化而改写数据库。
+
+NoteEditor.java
+
+| 图 114：按首行规则展示标题样式，且不把样式写入纯文本字段 |
+| --- |
+| <img src="code-screenshots/T16-01.png" width="1150" alt="图 114" id="图-114"> |
+
+图 114 说明顶栏标题如何从首行派生，同时保持存储中的纯文本不变。图 115 给出打开时记录原始标题、正文和时间的实现，作为撤销和未保存判断的基准。
+
+NoteEditor.java
+
+| 图 115：在打开时记录原始标题、正文和修改时间 |
+| --- |
+| <img src="code-screenshots/T16-02.png" width="1150" alt="图 115" id="图-115"> |
+
+图 116 根据当前输入与已保存文本的比较更新保存状态，并在撤销时恢复进入编辑页时的数据与时间。图 117 是该状态与撤销流程较早的实现，发布版重写了这段逻辑，但“撤销后仍留在编辑页、原文和时间恢复”的行为保持不变。
+
+NoteEditor.java
+
+| 图 116：比较当前输入与已保存文本以更新状态，撤销时恢复进入时的数据 |
+| --- |
+| <img src="code-screenshots/T16-03.png" width="1150" alt="图 116" id="图-116"> |
+
+NoteEditor.java
+
+| 图 117：较早的保存状态与撤销实现 |
+| --- |
+| <img src="code-screenshots/T16-04.png" width="1150" alt="图 117" id="图-117"> |
+
+真机编辑命名札记并查看状态后点击撤销。图 118 中编辑区新增一句命名建议，底栏标记未保存；图 119 中撤销后仍停留在编辑页，显示已保存，原正文和时间一致。
+
+| 图 118：编辑区新增一句命名建议，底栏标记未保存 | 图 119：撤销后仍停留在编辑页，显示已保存，原正文和时间一致 |
+| :---: | :---: |
+| <img src="images/T16-01-编辑后未保存.png" width="336" alt="图 118" id="图-118"> | <img src="images/T16-02-撤销留在编辑页.png" width="336" alt="图 119" id="图-119"> |
+
+<a id="67-置顶色点与长按操作条"></a>
+
+### 6.7 置顶、色点与长按操作条
+
+笔记需要可持久化的整理信息，又不能把置顶或标色当成一次内容修改。本节将数据库原地升至 v3，新增 `pinned` 与 `color` 字段，默认按置顶状态、再按修改时间排序。长按底部面板以当前真实 ID 打开、复制、置顶、选色或删除；置顶和改色只改整理字段，不推进 `modified`。列表搜索与普通列表共享 Provider 的默认排序，避免搜索结果打乱置顶分组。笔记色点属于每条记录的 `color`，后面的应用主题色属于整套界面的 `theme_accent`，各自有独立的存储作用域。
+
+NotePad.java
+
+| 图 120：默认排序先按置顶分组，再按修改时间倒序 |
+| --- |
+| <img src="code-screenshots/T17-01.png" width="1150" alt="图 120" id="图-120"> |
+
+图 120 给出默认排序约定。图 121 是数据库升级到 v3 的实现：在已有表上原地追加 `pinned` 和 `color`，使旧记录可以继续使用。
+
+NotePadProvider.java
+
+| 图 121：原地升级数据库并追加置顶和颜色字段 |
+| --- |
+| <img src="code-screenshots/T17-02.png" width="1150" alt="图 121" id="图-121"> |
+
+整理信息的写入与内容提交分开构造。图 122、图 123 给出置顶和改色只更新整理字段的实现，以及长按后按真实 ID 打开操作条的过程。
+
+NotesList.java
+
+| 图 122：置顶或改色只写入整理字段，不更新内容修改时间 |
+| --- |
+| <img src="code-screenshots/T17-03.png" width="860" alt="图 122" id="图-122"> |
+
+NotesList.java
+
+| 图 123：长按后按真实笔记标识打开底部操作条 |
+| --- |
+| <img src="code-screenshots/T17-04.png" width="1150" alt="图 123" id="图-123"> |
+
+图 124 是底部操作条的布局，提供复制、置顶、颜色和删除等入口。
+
+dialog_note_actions.xml
+
+| 图 124：底部操作条提供复制、置顶、选色和删除入口 |
+| --- |
+| <img src="code-screenshots/T17-05.png" width="860" alt="图 124" id="图-124"> |
+
+真机长按一条较早的札记进行置顶并选色。图 125 显示底部操作条中的复制、置顶、颜色及删除；图 126 中该笔记被置顶后重新分组，查询核对其修改时间未变。置顶行为已经验证；通过操作条选择第二种晴空蓝后，查询得到 `color=sky`。颜色名称的完整对照仍有待单独定位，本节不以未核对的色名为结论。
+
+| 图 125：底部操作条显示复制、置顶、颜色及删除 | 图 126：原来的较早笔记置顶，查询核对修改时间未变 |
+| :---: | :---: |
+| <img src="images/T17-01-长按底部操作条.png" width="336" alt="图 125" id="图-125"> | <img src="images/T17-02-置顶后重排.png" width="336" alt="图 126" id="图-126"> |
+
+<a id="68-按笔记记住-markdown-与插入工具"></a>
+
+### 6.8 按笔记记住 Markdown 与插入工具
+
+全局开关会使一条诗歌和一条结构化札记被迫共用同一种编辑工具，这并不符合实际使用。本节改为按当前笔记切换工具栏：数据库升至 v4，为笔记增加 `markdown` 整数列；编辑模式由当前记录确定，开关更改只写该列。纯文本显示时间和待办快捷工具，Markdown 编辑使用完整工具栏；若在标题区触发插入，先把焦点移到正文，以免把标记写进标题。保存的仍是语法源文本：关闭 Markdown 后，已经插入的待办或时间字符依然保留，只是显示和工具随模式变更。既有笔记默认为关闭，过去的全局偏好不必逐条转换成每条记录的选择。后面的文档形态会把 Markdown 作为该形态的固有体验，与本节“按条记录开关”是衔接而不是互相取代。
+
+NotePadProvider.java
+
+| 图 127：在新建库和升级路径中共同管理按笔记保存的 Markdown 列 |
+| --- |
+| <img src="code-screenshots/T18-01.png" width="1150" alt="图 127" id="图-127"> |
+
+图 127 给出 v4 升级与默认值处理。图 128 说明编辑器根据当前记录决定是否进入 Markdown 模式，并把开关变化只写回该列。
+
+NoteEditor.java
+
+| 图 128：按当前笔记的 Markdown 列决定编辑模式并写回该列 |
+| --- |
+| <img src="code-screenshots/T18-02.png" width="1150" alt="图 128" id="图-128"> |
+
+两种模式使用不同的工具栏。图 129 给出纯文本下的短工具条以及 Markdown 下的完整格式栏切换；图 130 则保证列表查询仍能带上该列，使打开一条笔记时能恢复它自己的模式。
+
+NoteEditor.java
+
+| 图 129：纯文本显示短工具条，Markdown 模式使用完整格式栏 |
+| --- |
+| <img src="code-screenshots/T18-03.png" width="1150" alt="图 129" id="图-129"> |
+
+NotesList.java
+
+| 图 130：查询中包含 Markdown 列以便按笔记恢复编辑模式 |
+| --- |
+| <img src="code-screenshots/T18-04.png" width="1127" alt="图 130" id="图-130"> |
+
+插入工具在标题区被触发时，先将焦点移到正文再写入符号。图 131 对应这一处理，避免把待办或格式标记插入标题。
+
+NoteEditor.java
+
+| 图 131：在标题区触发插入时先将焦点移到正文再写入符号 |
+| --- |
+| <img src="code-screenshots/T18-05.png" width="1150" alt="图 131" id="图-131"> |
+
+真机先打开纯文本诗歌插入待办，再打开另一条 Markdown 札记。图 132 中诗歌笔记的纯文本编辑区只显示时间与待办快捷工具；图 133 使用短工具条插入待办前缀；图 134 中另一条笔记打开 Markdown，显示完整格式工具栏。不同记录各自保持自己的模式和工具。
+
+| 图 132：诗歌笔记的纯文本编辑区只显示时间与待办快捷工具 | 图 133：使用短工具条插入待办前缀 |
+| :---: | :---: |
+| <img src="images/T18-01-纯文本短工具条.png" width="336" alt="图 132" id="图-132"> | <img src="images/T18-02-快捷插入待办.png" width="336" alt="图 133" id="图-133"> |
+
+| 图 134：另一条笔记打开 Markdown，显示完整格式工具栏 |
+| :---: |
+| <img src="images/T18-03-独立的完整格式栏.png" width="336" alt="图 134" id="图-134"> |
+
+<a id="七手账小记与文档全局配色"></a>
+
+## 七、手账、小记与文档、全局配色
+
+<a id="71-青瓷手账主题与视觉精修"></a>
+
+### 7.1 青瓷手账主题与视觉精修
+
+随着入口增多，卡片、设置和编辑工具需要统一尺度，否则列表、抽屉和样式面板会显得各自为政。本节在保留置顶与双外观的基础上调整可读性和样式一致性：设置和删除改用底部抽屉或限宽对话框，把设置、语言与操作从列表主体中分出去，使列表专注于搜索和笔记卡片；纸张和排版分页呈现；Markdown 和普通文本各自使用独立的线格偏好；代码块背景、引用和任务摘要也随之调整。这些改动属于界面结构与视觉，不改变笔记的存储字段，也不取代后面的双形态编辑路径。
+
+NotesList.java
+
+| 图 135：将设置、语言和操作放入底部抽屉，列表专注展示卡片 |
+| --- |
+| <img src="code-screenshots/T19-01.png" width="1150" alt="图 135" id="图-135"> |
+
+图 135 说明首页如何把次要入口集中到抽屉中。图 136 给出抽屉的布局，设置、外观与语言可以在全宽底部面板里完成，而不再打断列表浏览。
+
+dialog_list_more.xml
+
+| 图 136：设置抽屉集中放置外观、语言等入口 |
+| --- |
+| <img src="code-screenshots/T19-02.png" width="860" alt="图 136" id="图-136"> |
+
+纸张和排版改为分页，并且 Markdown 与普通文本各自记住线格偏好。图 137 给出这一分组与记忆方式；图 138 是编辑器读取并应用相应线格的实现。
+
+EditorStylePrefs.java
+
+| 图 137：为普通文本和 Markdown 分别记忆线格等样式偏好 |
+| --- |
+| <img src="code-screenshots/T19-03.png" width="1150" alt="图 137" id="图-137"> |
+
+NoteEditor.java
+
+| 图 138：按当前模式应用分页后的纸张与排版设置 |
+| --- |
+| <img src="code-screenshots/T19-04.png" width="1150" alt="图 138" id="图-138"> |
+
+阅读呈现中的代码块背景、引用和任务摘要也一并调整，以配合手账风格的卡片和夜间外观。图 139 对应这些阅读样式的实现。
+
+MarkdownRenderer.java
+
+| 图 139：调整代码块、引用和任务摘要等阅读样式 |
+| --- |
+| <img src="code-screenshots/T19-05.png" width="1150" alt="图 139" id="图-139"> |
+
+真机查看青瓷界面、夜间外观、设置与样式面板。图 140 中同一组标题呈现青瓷手账版布局、点阵和卡片；图 141 中设置、外观与语言集中在全宽底部抽屉；图 142 是切换深色后的卡片、文字与点阵；图 143 为新版纸张和排版分页面板，Markdown 样式页的分组可见。
+
+| 图 140：同一组标题呈现青瓷手账版布局、点阵和卡片 | 图 141：设置、外观与语言集中在全宽底部抽屉 |
+| :---: | :---: |
+| <img src="images/T19-01-青瓷手账首页.png" width="336" alt="图 140" id="图-140"> | <img src="images/T19-02-新版设置抽屉.png" width="336" alt="图 141" id="图-141"> |
+
+| 图 142：切换深色后的卡片、文字与点阵 | 图 143：新版纸张和排版分页面板 |
+| :---: | :---: |
+| <img src="images/T19-03-夜间青瓷手账.png" width="336" alt="图 142" id="图-142"> | <img src="images/T19-04-双页样式面板.png" width="336" alt="图 143" id="图-143"> |
+
+<a id="72-小记与文档双形态"></a>
+
+### 7.2 小记与文档双形态
+
+速记和长文对编辑界面的要求不同：前者适合半屏快速记下，后者需要独立标题、结构化正文和大纲。本节在同一张表上提供两条编辑路径：数据库升至 v5，增加 `note_type`；原本开启 Markdown 的旧笔记被迁为文档，其余历史记录按小记处理。首页支持全部、小记、文档筛选和新建分流。小记默认半屏，上滑展开后仍使用同一组编辑控件。文档有独立的标题和正文，实时渲染、原地保存、撤销重做及大纲都围绕同一 URI 工作。原笔记 URI 与旧编辑入口继续可调用，界面入口则按照小记和文档分流。形态由整型常量和 Intent 附加字段传递，避免根据某个标题文本去猜测类型。
+
+NotePad.java
+
+| 图 144：用整型常量区分小记和文档，并由 Intent 传递所选形态 |
+| --- |
+| <img src="code-screenshots/T20-01.png" width="1150" alt="图 144" id="图-144"> |
+
+图 144 给出形态常量的定义。图 145 是 v5 升级实现：追加 `note_type`，并把历史上已开启 Markdown 的记录迁移为文档，其余记为小记。
+
+NotePadProvider.java
+
+| 图 145：升级到 v5，追加形态列并迁移历史 Markdown 笔记为文档 |
+| --- |
+| <img src="code-screenshots/T20-02.png" width="1150" alt="图 145" id="图-145"> |
+
+首页用筛选和新建分流把两条路径分开。图 146、图 147 分别给出全部、小记、文档筛选，以及新建时同时提供两种形态的实现；图 148 保证打开已有笔记时仍按该记录的形态进入对应编辑入口。
+
+NotesList.java
+
+| 图 146：首页提供全部、小记和文档筛选 |
+| --- |
+| <img src="code-screenshots/T20-03.png" width="1150" alt="图 146" id="图-146"> |
+
+NotesList.java
+
+| 图 147：新建时分流到小记或文档两种入口 |
+| --- |
+| <img src="code-screenshots/T20-04.png" width="1150" alt="图 147" id="图-147"> |
+
+NotesList.java
+
+| 图 148：打开已有笔记时按记录形态进入对应编辑入口 |
+| --- |
+| <img src="code-screenshots/T20-05.png" width="1150" alt="图 148" id="图-148"> |
+
+小记使用半屏面板，上滑后扩展为全屏，但编辑控件保持同一组，以免两种高度变成两套互相独立的编辑器。图 149、图 150 给出半屏默认状态和上滑全屏的实现。
+
+QuickNoteSheet.java
+
+| 图 149：小记默认以半屏打开并复用同一组编辑控件 |
+| --- |
+| <img src="code-screenshots/T20-06.png" width="1150" alt="图 149" id="图-149"> |
+
+QuickNoteSheet.java
+
+| 图 150：上滑后扩展为全屏，编辑控件保持不变 |
+| --- |
+| <img src="code-screenshots/T20-07.png" width="1150" alt="图 150" id="图-150"> |
+
+文档在全屏编辑区中同时处理独立标题和正文，并支持原地保存。图 151 给出文档编辑与保存仍围绕同一 URI 进行的实现。实时渲染把分节、引用和待办直接呈现在编辑区，图 152 对应这一层样式处理。
+
+NoteEditor.java
+
+| 图 151：文档在同一 URI 上提供独立标题、正文和原地保存 |
+| --- |
+| <img src="code-screenshots/T20-08.png" width="1150" alt="图 151" id="图-151"> |
+
+MarkdownStyler.java
+
+| 图 152：在文档编辑区原位渲染分节、引用和待办 |
+| --- |
+| <img src="code-screenshots/T20-09.png" width="1150" alt="图 152" id="图-152"> |
+
+大纲从正文标题中提取章节，便于在长文档中跳转。图 153 给出标题提取的实现。撤销与重做由独立的历史辅助类管理，图 154 展示其历史记录结构，使文档编辑可以逐步回退，而不必离开当前页面。
+
+MarkdownStyler.java
+
+| 图 153：从正文标题提取章节以生成文档大纲 |
+| --- |
+| <img src="code-screenshots/T20-10.png" width="1150" alt="图 153" id="图-153"> |
+
+UndoRedoHelper.java
+
+| 图 154：为文档编辑提供撤销与重做历史 |
+| --- |
+| <img src="code-screenshots/T20-11.png" width="1150" alt="图 154" id="图-154"> |
+
+真机检查筛选和新建分流，上滑速记，保存文档并打开大纲。图 155 中首页出现全部、小记、文档筛选及文档标识；图 156 只展示文档样本《重构实践》；图 157 的新建分流面板同时提供小记与文档。图 158 中诗歌阅读小记默认半屏，待办显示为图形方框；图 159 从手柄上滑后，速记界面填满屏幕。图 160 中独立标题、分节、引用和复选框在编辑区直接呈现；图 161 点击左上角勾选保存后，仍留在同一文档；图 162 的大纲显示由正文标题生成的章节。两种编辑形态按相同的数据契约工作。
+
+| 图 155：首页出现全部、小记、文档筛选及文档标识 | 图 156：只展示文档样本《重构实践》 |
+| :---: | :---: |
+| <img src="images/T20-01-小记与文档列表.png" width="336" alt="图 155" id="图-155"> | <img src="images/T20-02-文档筛选.png" width="336" alt="图 156" id="图-156"> |
+
+| 图 157：新建分流面板同时提供小记与文档 | 图 158：诗歌阅读小记默认半屏，待办显示为图形方框 |
+| :---: | :---: |
+| <img src="images/T20-03-新建形态选择.png" width="336" alt="图 157" id="图-157"> | <img src="images/T20-04-半屏小记.png" width="336" alt="图 158" id="图-158"> |
+
+| 图 159：从手柄上滑展开，速记界面填满屏幕 | 图 160：独立标题、分节、引用和复选框在编辑区直接呈现 |
+| :---: | :---: |
+| <img src="images/T20-05-小记上滑全屏.png" width="336" alt="图 159" id="图-159"> | <img src="images/T20-06-文档原位渲染.png" width="336" alt="图 160" id="图-160"> |
+
+| 图 161：点击左上角勾选保存，仍留在同一文档 | 图 162：大纲显示由正文标题生成的章节 |
+| :---: | :---: |
+| <img src="images/T20-07-保存后停留.png" width="336" alt="图 161" id="图-161"> | <img src="images/T20-08-大纲和文档工具.png" width="336" alt="图 162" id="图-162"> |
+
+<a id="73-六套师大主题色"></a>
+
+### 7.3 六套师大主题色
+
+列表强调色如果和单条笔记的色点绑在一起，更换应用外观就会改写笔记整理信息。本节让应用外观与笔记的独立色点并存：保留星雨青绿为默认，新增师大绛红、钟楼赭红、旗山苍黛、乐厅荷粉和蓝花楹紫等六套日夜强调色。切换结果保存为应用级 `theme_accent`。主题叠加控制系统控件，应用自绘部分统一读取主题辅助类中的颜色值。存储使用稳定键，中文、英文和日文中的颜色名称从资源读取，以免换语言时把已保存的键丢失。最终版本的云快照仍使用 v1 的四个内容字段；恢复到空库时，置顶、色点、Markdown 和笔记形态取数据库默认值。最终版本对真实 WebDAV 的复测见第八章。
+
+ThemeHelper.java
+
+| 图 163：固定六色展示顺序并以稳定键保存当前主题 |
+| --- |
+| <img src="code-screenshots/T21-01.png" width="933" alt="图 163" id="图-163"> |
+
+图 163 给出六色顺序，蓝花楹紫位于最后。图 164、图 165 分别说明日间与夜间强调色的读取方式，使同一主题在深色模式下使用对应的夜间色值，而不是把日间色直接压暗。
+
+ThemeHelper.java
+
+| 图 164：读取当前主题的日间强调色 |
+| --- |
+| <img src="code-screenshots/T21-02.png" width="1121" alt="图 164" id="图-164"> |
+
+ThemeHelper.java
+
+| 图 165：在深色模式下使用同一主题的夜间色值 |
+| --- |
+| <img src="code-screenshots/T21-03.png" width="1149" alt="图 165" id="图-165"> |
+
+颜色名称来自资源，而不是写死在代码里。图 166 给出按语言读取色名的实现。列表设置抽屉中的主题行，以及小记等自绘界面，都从同一套辅助类取色，图 167、图 168 对应这些调用。
+
+ThemeHelper.java
+
+| 图 166：从资源读取中文、英文和日文中的主题色名称 |
+| --- |
+| <img src="code-screenshots/T21-04.png" width="1150" alt="图 166" id="图-166"> |
+
+NotesList.java
+
+| 图 167：在设置抽屉中展示六色主题并写回应用级强调色 |
+| --- |
+| <img src="code-screenshots/T21-05.png" width="1150" alt="图 167" id="图-167"> |
+
+QuickNoteSheet.java
+
+| 图 168：小记界面从主题辅助类读取强调色 |
+| --- |
+| <img src="code-screenshots/T21-06.png" width="1150" alt="图 168" id="图-168"> |
+
+云备份等系统控件通过主题叠加获得强调色，与自绘部分保持一致。图 169 给出备份页应用主题色的实现。
+
+CloudBackupActivity.java
+
+| 图 169：云备份页通过主题叠加使用当前强调色 |
+| --- |
+| <img src="code-screenshots/T21-07.png" width="964" alt="图 169" id="图-169"> |
+
+真机从主题抽屉选择绛红并切换深色，再打开文档。图 170 是设置抽屉中的六色主题选择行；图 171 切换师大绛红后，首页强调色随之改变；图 172 在深色模式下继承师大绛红并使用夜间色值；图 173 中保存按钮、引用标记和选中待办采用夜间主题强调色。主题色贯穿列表与文档，并且具有日夜色值差异。
+
+| 图 170：设置抽屉的六色主题选择行 | 图 171：切换师大绛红后首页强调色联动 |
+| :---: | :---: |
+| <img src="images/T21-01-六色主题设置.png" width="336" alt="图 170" id="图-170"> | <img src="images/T21-02-绛红日间主题.png" width="336" alt="图 171" id="图-171"> |
+
+| 图 172：深色模式继承师大绛红并使用夜间色值 | 图 173：保存按钮、引用标记和选中待办采用夜间主题强调色 |
+| :---: | :---: |
+| <img src="images/T21-03-绛红夜间主题.png" width="336" alt="图 172" id="图-172"> | <img src="images/T21-04-主题联动到文档.png" width="336" alt="图 173" id="图-173"> |
+
+最终版本在同一部真机上复测了真实 WebDAV 备份与恢复。图 174 确认五条演示笔记已上传到独立子目录；图 175 从真实服务恢复五条笔记，四个字段与备份前逐项一致；图 176 再次恢复时新增零条，原快照中的五条记录保持一致。
+
+| 图 174：真机界面确认已把五条演示笔记上传到独立子目录 | 图 175：从真实服务恢复五条笔记，四字段与备份前逐项一致 |
+| :---: | :---: |
+| <img src="images/T21-06-release真实WebDAV备份.png" width="336" alt="图 174" id="图-174"> | <img src="images/T21-07-release真实WebDAV恢复.png" width="336" alt="图 175" id="图-175"> |
+
+| 图 176：重复恢复新增零条，原快照五条记录保持一致 |
+| :---: |
+| <img src="images/T21-08-release重复恢复结果.png" width="336" alt="图 176" id="图-176"> |
+
+<a id="八功能验证一览"></a>
+
+## 八、功能验证一览
+
+<a id="81-功能验证一览"></a>
+
+### 8.1 功能验证一览
+
+| 功能 | 主要结论 | 界面截图 |
+| --- | --- | --- |
+| 原版基线 | 打开阅读札记，编辑器显示原版正文和横线 | [图 6](#图-6)、[图 7](#图-7) |
+| 列表时间戳 | 打开后直接返回，数据库五条 `modified` 逐项不变；修改正文后时间更新并重新排序 | [图 12](#图-12)、[图 13](#图-13) |
+| 标题与正文联合搜索 | 输入 `Road`，只命中标题含该词的 The Road Not Taken；`SRP` 仅正文命中，搜索百分号按字面匹配为空 | [图 18](#图-18)、[图 19](#图-19)、[图 20](#图-20) |
+| 列表界面与昼夜主题 | 深色列表的搜索结果保留正文摘要及命中高亮 | [图 27](#图-27)、[图 28](#图-28)、[图 29](#图-29) |
+| 白纸暖纸与编辑横线 | 重开后暖纸仍生效，数据库修改时间未推进 | [图 34](#图-34)、[图 35](#图-35)、[图 36](#图-36) |
+| 单条笔记导出 TXT | 系统文档完成写入，UTF-8 文件同时含《登鹳雀楼》标题和诗句 | [图 42](#图-42)、[图 43](#图-43)、[图 44](#图-44) |
+| 整本 JSON 备份格式 | USB 仪器测试 `OK (3 tests)` | [图 50](#图-50) |
+| WebDAV 整本备份 | 独立 HTTPS GET 返回 200，核对 JSON v1 和全部五条标题，SHA-256 为 `c910dfeb317c9470f93ad193bc470f852756f0657f452ebf8694d80b04cca036` | [图 56](#图-56)、[图 57](#图-57) |
+| WebDAV 下载与事务恢复 | 真实 WebDAV 端到端仪器用例通过，首次恢复五条，重复恢复新增零条 | [图 63](#图-63) 至 [图 68](#图-68) |
+| 整合版面与应用图标 | 系统应用详情显示整合后应用的名称与启动图标，主题与备份入口同时可用 | [图 74](#图-74)、[图 75](#图-75)、[图 76](#图-76) |
+| 应用语言和本地化时间 | 同一批笔记保持标题，界面与时间格式切换为日语 | [图 81](#图-81)、[图 82](#图-82) |
+| 多信纸与线格 | 切换信纸后回到同一首诗 | [图 88](#图-88)、[图 89](#图-89) |
+| 字体字号、墨色、行距与字数 | 调整字号之后诗文重新排版，底部仍显示字数与行数 | [图 94](#图-94)、[图 95](#图-95) |
+| 可选 Markdown | 阅读态渲染小标题、待办与代码 | [图 101](#图-101)、[图 102](#图-102)、[图 103](#图-103) |
+| 删除确认与复制正文 | 已用系统粘贴核对剪贴板中的标题和诗句；取消删除后原记录仍在，确认后只删除指定副本。应用菜单的直接粘贴在本轮仍待查 | [图 109](#图-109) 至 [图 113](#图-113) |
+| 撤销与保存状态 | 撤销后仍停留在编辑页，显示已保存，原正文和时间一致 | [图 118](#图-118)、[图 119](#图-119) |
+| 置顶、色点及长按操作条 | 置顶已验证，修改时间未变；通过操作条选择第二种晴空蓝，查询得到 `color=sky`。颜色名称待单独定位 | [图 125](#图-125)、[图 126](#图-126) |
+| 按笔记记住 Markdown 与插入工具 | 不同记录分别使用短工具条和完整格式栏 | [图 132](#图-132)、[图 133](#图-133)、[图 134](#图-134) |
+| 青瓷手账主题与视觉精修 | 面板与卡片一致，纸张和排版分页面板可见 | [图 140](#图-140) 至 [图 143](#图-143) |
+| 小记与文档双形态 | 筛选、半屏上滑、原地保存和由正文标题生成的大纲均可工作 | [图 155](#图-155) 至 [图 162](#图-162) |
+| 六套师大主题色 | 主题色贯穿列表与文档，并具有日夜色值差异 | [图 170](#图-170) 至 [图 173](#图-173) |
+| 最终版本的 WebDAV 复测 | 真实 WebDAV 端到端仪器用例通过，首次恢复五条，重复恢复新增零条 | [图 174](#图-174)、[图 175](#图-175)、[图 176](#图-176) |
+
