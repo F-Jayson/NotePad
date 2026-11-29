@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 顶部与底部工具栏按钮专用无边框透明背景：常态完全无描边、无填充背景，仅在可用态按压时给出轻反馈。 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="true" android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <corners android:radius="10dp" />
+            <solid android:color="@color/np_ripple" />
+        </shape>
+    </item>
+    <item android:drawable="@android:color/transparent" />
+</selector>
