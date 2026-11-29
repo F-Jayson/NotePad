@@ -239,4 +239,13 @@
     <string name="cloud_restore_error_unsupported_version">Restore failed: unsupported backup version; local notes unchanged</string>
     <string name="cloud_restore_error_invalid_format">Restore failed: corrupted or invalid backup format; local notes unchanged</string>
     <string name="cloud_restore_error_write_failed">Restore failed: database write rolled back; local notes remain intact</string>
+
+    <!-- T21 6-color cultural theme accent names -->
+    <string name="accent_section_title">Theme Color</string>
+    <string name="accent_crimson">Academy Crimson</string>
+    <string name="accent_celadon">Starry Celadon</string>
+    <string name="accent_ochre">Bell Tower Ochre</string>
+    <string name="accent_slate">Qishan Slate</string>
+    <string name="accent_lotus">Concert Lotus Pink</string>
+    <string name="accent_jacaranda">Jacaranda Violet</string>
 </resources>

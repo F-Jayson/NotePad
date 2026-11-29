@@ -239,4 +239,13 @@
     <string name="cloud_restore_error_unsupported_version">失敗：未対応のバックアップ形式バージョンのため変更しませんでした</string>
     <string name="cloud_restore_error_invalid_format">失敗：バックアップファイルが破損しているため変更しませんでした</string>
     <string name="cloud_restore_error_write_failed">失敗：データベース書き込みをロールバックしました</string>
+
+    <!-- T21 テーマカラー -->
+    <string name="accent_section_title">テーマカラー</string>
+    <string name="accent_crimson">師大絳紅</string>
+    <string name="accent_celadon">星雨青緑</string>
+    <string name="accent_ochre">鐘楼赭紅</string>
+    <string name="accent_slate">旗山蒼黛</string>
+    <string name="accent_lotus">楽庁荷粉</string>
+    <string name="accent_jacaranda">ジャカランダ紫</string>
 </resources>

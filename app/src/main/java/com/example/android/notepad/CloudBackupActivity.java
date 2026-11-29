@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -68,6 +69,7 @@ public class CloudBackupActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        ThemeHelper.applyAccentOverlay(this);
         setContentView(R.layout.activity_cloud_backup);
         // 与首页保持一致的沉浸式透明系统栏，让极光背景延伸至状态栏与导航栏下方。
         ThemeHelper.setupSystemBars(this, true);
@@ -91,6 +93,20 @@ public class CloudBackupActivity extends Activity {
         statusDot = findViewById(R.id.cloud_status_dot);
         progressBar = findViewById(R.id.progress_cloud_backup);
         statusView = findViewById(R.id.text_cloud_status);
+
+        // 同步强调色至云备份页表单焦点框、主次操作按钮与状态指示点。
+        urlInput.setBackground(ThemeHelper.makeFocusedFieldDrawable(this, 14f));
+        usernameInput.setBackground(ThemeHelper.makeFocusedFieldDrawable(this, 14f));
+        passwordInput.setBackground(ThemeHelper.makeFocusedFieldDrawable(this, 14f));
+        backupButton.setBackground(ThemeHelper.makeAccentPillDrawable(this, 24f));
+        backupButton.setTextColor(ThemeHelper.onAccentColor(this));
+        restoreButton.setTextColor(ThemeHelper.accentMarkColor(this));
+        if (statusDot != null) {
+            GradientDrawable dotBg = new GradientDrawable();
+            dotBg.setShape(GradientDrawable.OVAL);
+            dotBg.setColor(ThemeHelper.accentColor(this));
+            statusDot.setBackground(dotBg);
+        }
 
         // 仅从偏好读取目录地址与账号；应用密码仅在同一次进程会话内从内存回填。
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);

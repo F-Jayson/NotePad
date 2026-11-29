@@ -11,13 +11,18 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Path;
+import android.graphics.PorterDuff;
 import android.graphics.Region;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.os.LocaleList;
 import android.view.Gravity;
@@ -27,6 +32,8 @@ import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
+import android.widget.SeekBar;
+import android.widget.Switch;
 
 import java.util.Locale;
 
@@ -46,6 +53,8 @@ final class ThemeHelper {
     private static final String KEY_WARM_PAPER = "warm_paper";
     // 应用内语言偏好，独立于系统语言设置。
     private static final String KEY_LANGUAGE = "app_language";
+    // T21 主题强调色偏好：默认星雨青绿（celadon），支持六套文化配色一键切换。
+    static final String KEY_ACCENT = "theme_accent";
     static final int MODE_SYSTEM = 0;
     static final int MODE_LIGHT = 1;
     static final int MODE_DARK = 2;
@@ -53,6 +62,16 @@ final class ThemeHelper {
     static final String LANG_ZH = "zh";
     static final String LANG_EN = "en";
     static final String LANG_JA = "ja";
+    static final String ACCENT_CRIMSON = "crimson";
+    static final String ACCENT_CELADON = "celadon";
+    static final String ACCENT_OCHRE = "ochre";
+    static final String ACCENT_SLATE = "slate";
+    static final String ACCENT_LOTUS = "lotus";
+    static final String ACCENT_JACARANDA = "jacaranda";
+    static final String[] ACCENT_KEYS = {
+            ACCENT_CRIMSON, ACCENT_CELADON, ACCENT_OCHRE,
+            ACCENT_SLATE, ACCENT_LOTUS, ACCENT_JACARANDA
+    };
 
     // 切换外观前截下的旧界面及揭示动画圆心，供重建后的 Activity 播放过渡动画。
     private static Bitmap sRevealBitmap;
@@ -295,6 +314,304 @@ final class ThemeHelper {
 
     private static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    /** 将未知或旧版键名规范为默认「星雨青绿」（celadon）。 */
+    static String normalizeAccentKey(String key) {
+        if (key != null) {
+            for (String item : ACCENT_KEYS) {
+                if (item.equals(key)) {
+                    return item;
+                }
+            }
+        }
+        return ACCENT_CELADON;
+    }
+
+    static String getAccentKey(Context context) {
+        return normalizeAccentKey(prefs(context).getString(KEY_ACCENT, ACCENT_CELADON));
+    }
+
+    static void setAccentKey(Context context, String key) {
+        prefs(context).edit().putString(KEY_ACCENT, normalizeAccentKey(key)).apply();
+    }
+
+    /** 色卡预览圆点纯色（直观呈现六套配色的代表色泽）。 */
+    static int accentSwatchColor(String key) {
+        String normalized = normalizeAccentKey(key);
+        if (ACCENT_CRIMSON.equals(normalized)) return 0xFFA42433;
+        if (ACCENT_OCHRE.equals(normalized)) return 0xFFB6664B;
+        if (ACCENT_SLATE.equals(normalized)) return 0xFF446B65;
+        if (ACCENT_LOTUS.equals(normalized)) return 0xFFE28EA7;
+        if (ACCENT_JACARANDA.equals(normalized)) return 0xFF8885D2;
+        return 0xFF529A85;
+    }
+
+    static int accentLabelRes(String key) {
+        String normalized = normalizeAccentKey(key);
+        if (ACCENT_CRIMSON.equals(normalized)) return R.string.accent_crimson;
+        if (ACCENT_OCHRE.equals(normalized)) return R.string.accent_ochre;
+        if (ACCENT_SLATE.equals(normalized)) return R.string.accent_slate;
+        if (ACCENT_LOTUS.equals(normalized)) return R.string.accent_lotus;
+        if (ACCENT_JACARANDA.equals(normalized)) return R.string.accent_jacaranda;
+        return R.string.accent_celadon;
+    }
+
+    /** 当前昼夜外观下的主强调色，用于新建按钮、选中高亮、激活标签与图标着色。 */
+    static int accentColor(Context context) {
+        String key = getAccentKey(context);
+        boolean night = isNight(context);
+        if (ACCENT_CRIMSON.equals(key)) return night ? 0xFFE06875 : 0xFFA42433;
+        if (ACCENT_OCHRE.equals(key)) return night ? 0xFFE29072 : 0xFFB46347;
+        if (ACCENT_SLATE.equals(key)) return night ? 0xFF7BAEA6 : 0xFF3F6862;
+        if (ACCENT_LOTUS.equals(key)) return night ? 0xFFEDA2BA : 0xFFCF6F8E;
+        if (ACCENT_JACARANDA.equals(key)) return night ? 0xFFAAA8EA : 0xFF7A77C7;
+        return night ? 0xFF6CC4AC : 0xFF4A9580;
+    }
+
+    /** 用于数字胶囊、计数标签、次级按钮的深对比度同色系文字颜色。 */
+    static int accentMarkColor(Context context) {
+        String key = getAccentKey(context);
+        boolean night = isNight(context);
+        if (ACCENT_CRIMSON.equals(key)) return night ? 0xFFF49EA7 : 0xFF881B28;
+        if (ACCENT_OCHRE.equals(key)) return night ? 0xFFF5B8A2 : 0xFF8E472F;
+        if (ACCENT_SLATE.equals(key)) return night ? 0xFFA9D4CD : 0xFF2B4E49;
+        if (ACCENT_LOTUS.equals(key)) return night ? 0xFFF8C6D6 : 0xFF9E4463;
+        if (ACCENT_JACARANDA.equals(key)) return night ? 0xFFCECCF7 : 0xFF5552A3;
+        return night ? 0xFF9BE0CC : 0xFF2F7562;
+    }
+
+    /** 实色强调按钮（FAB、确认按钮）上的高对比前景色。 */
+    static int onAccentColor(Context context) {
+        if (!isNight(context)) {
+            return 0xFFFFFFFF;
+        }
+        String key = getAccentKey(context);
+        if (ACCENT_CRIMSON.equals(key)) return 0xFF26070B;
+        if (ACCENT_OCHRE.equals(key)) return 0xFF260F07;
+        if (ACCENT_SLATE.equals(key)) return 0xFF091F1C;
+        if (ACCENT_LOTUS.equals(key)) return 0xFF290B15;
+        if (ACCENT_JACARANDA.equals(key)) return 0xFF121130;
+        return 0xFF07241D;
+    }
+
+    static int accentSoftColor(Context context) {
+        return withAlpha(accentColor(context), isNight(context) ? 0x29 : 0x24);
+    }
+
+    static int accentHighlightColor(Context context) {
+        return withAlpha(accentColor(context), isNight(context) ? 0x52 : 0x42);
+    }
+
+    static int patternCrossColor(Context context) {
+        return withAlpha(accentColor(context), isNight(context) ? 0x36 : 0x2E);
+    }
+
+    static int pinnedStrokeColor(Context context) {
+        return withAlpha(accentColor(context), isNight(context) ? 0x4D : 0x40);
+    }
+
+    static int pinnedFillColor(Context context) {
+        int base = context.getResources().getColor(R.color.np_glass);
+        return blendColor(base, accentColor(context), isNight(context) ? 0.08f : 0.04f);
+    }
+
+    /** 在 Activity.onCreate 早期叠加当前强调色主题层，联动原生高亮、水波纹与焦点光标色。 */
+    static void applyAccentOverlay(Activity activity) {
+        String key = getAccentKey(activity);
+        boolean night = isNight(activity);
+        int overlayRes;
+        if (ACCENT_CRIMSON.equals(key)) {
+            overlayRes = night ? R.style.ThemeOverlay_NotePad_Accent_Dark_Crimson
+                    : R.style.ThemeOverlay_NotePad_Accent_Crimson;
+        } else if (ACCENT_OCHRE.equals(key)) {
+            overlayRes = night ? R.style.ThemeOverlay_NotePad_Accent_Dark_Ochre
+                    : R.style.ThemeOverlay_NotePad_Accent_Ochre;
+        } else if (ACCENT_SLATE.equals(key)) {
+            overlayRes = night ? R.style.ThemeOverlay_NotePad_Accent_Dark_Slate
+                    : R.style.ThemeOverlay_NotePad_Accent_Slate;
+        } else if (ACCENT_LOTUS.equals(key)) {
+            overlayRes = night ? R.style.ThemeOverlay_NotePad_Accent_Dark_Lotus
+                    : R.style.ThemeOverlay_NotePad_Accent_Lotus;
+        } else if (ACCENT_JACARANDA.equals(key)) {
+            overlayRes = night ? R.style.ThemeOverlay_NotePad_Accent_Dark_Jacaranda
+                    : R.style.ThemeOverlay_NotePad_Accent_Jacaranda;
+        } else {
+            overlayRes = night ? R.style.ThemeOverlay_NotePad_Accent_Dark_Celadon
+                    : R.style.ThemeOverlay_NotePad_Accent_Celadon;
+        }
+        activity.getTheme().applyStyle(overlayRes, true);
+    }
+
+    /** 动态构造悬浮新建按钮圆形背景（兼容 API 19），避免 XML drawable 中使用主题属性崩溃。 */
+    static Drawable makeFabDrawable(Context context) {
+        float density = context.getResources().getDisplayMetrics().density;
+        int accent = accentColor(context);
+        int pressedColor = blendColor(accent, isNight(context) ? Color.WHITE : Color.BLACK, 0.14f);
+        int strokePx = Math.max(1, Math.round(density));
+
+        GradientDrawable normal = new GradientDrawable();
+        normal.setShape(GradientDrawable.OVAL);
+        normal.setColor(accent);
+        normal.setStroke(strokePx, 0x33FFFFFF);
+
+        GradientDrawable pressed = new GradientDrawable();
+        pressed.setShape(GradientDrawable.OVAL);
+        pressed.setColor(pressedColor);
+        pressed.setStroke(strokePx, 0x44FFFFFF);
+
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[] { android.R.attr.state_pressed }, pressed);
+        states.addState(new int[] {}, normal);
+        return states;
+    }
+
+    /** 构造随主题强调色变化的圆角主操作按钮底色（含按压反馈）。 */
+    static Drawable makeAccentPillDrawable(Context context, float radiusDp) {
+        float density = context.getResources().getDisplayMetrics().density;
+        int accent = accentColor(context);
+        int pressedColor = blendColor(accent, isNight(context) ? Color.WHITE : Color.BLACK, 0.14f);
+
+        GradientDrawable normal = new GradientDrawable();
+        normal.setShape(GradientDrawable.RECTANGLE);
+        normal.setCornerRadius(radiusDp * density);
+        normal.setColor(accent);
+
+        GradientDrawable pressed = new GradientDrawable();
+        pressed.setShape(GradientDrawable.RECTANGLE);
+        pressed.setCornerRadius(radiusDp * density);
+        pressed.setColor(pressedColor);
+
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[] { android.R.attr.state_pressed }, pressed);
+        states.addState(new int[] {}, normal);
+        return states;
+    }
+
+    /** 构造浅色强调背景微胶囊（条数徽标、文档徽标、语言/云备份胶囊等）。 */
+    static Drawable makeSoftBadgeDrawable(Context context, float radiusDp) {
+        float density = context.getResources().getDisplayMetrics().density;
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.RECTANGLE);
+        bg.setCornerRadius(radiusDp * density);
+        bg.setColor(accentSoftColor(context));
+        return bg;
+    }
+
+    /** 构造随主题强调色切换聚焦描边的首页搜索框背景。 */
+    static Drawable makeSearchBoxDrawable(Context context) {
+        float density = context.getResources().getDisplayMetrics().density;
+        int fieldColor = context.getResources().getColor(R.color.np_field);
+        int strokeNormal = context.getResources().getColor(R.color.np_glass_stroke);
+
+        GradientDrawable focused = new GradientDrawable();
+        focused.setCornerRadius(26f * density);
+        focused.setColor(fieldColor);
+        focused.setStroke(Math.max(1, Math.round(1.5f * density)), accentColor(context));
+
+        GradientDrawable normal = new GradientDrawable();
+        normal.setCornerRadius(26f * density);
+        normal.setColor(fieldColor);
+        normal.setStroke(Math.max(1, Math.round(density)), strokeNormal);
+
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[] { android.R.attr.state_focused }, focused);
+        states.addState(new int[] {}, normal);
+        return states;
+    }
+
+    /** 构造带主题焦点描边的圆角输入框背景（用于改标题与 WebDAV 配置表单）。 */
+    static Drawable makeFocusedFieldDrawable(Context context, float radiusDp) {
+        float density = context.getResources().getDisplayMetrics().density;
+        int fieldBg = context.getResources().getColor(R.color.np_glass);
+        int strokeNormal = context.getResources().getColor(R.color.np_glass_stroke);
+
+        GradientDrawable focused = new GradientDrawable();
+        focused.setCornerRadius(radiusDp * density);
+        focused.setColor(accentSoftColor(context));
+        focused.setStroke(Math.max(1, Math.round(1.5f * density)), accentColor(context));
+
+        GradientDrawable normal = new GradientDrawable();
+        normal.setCornerRadius(radiusDp * density);
+        normal.setColor(fieldBg);
+        normal.setStroke(Math.max(1, Math.round(density)), strokeNormal);
+
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[] { android.R.attr.state_focused }, focused);
+        states.addState(new int[] {}, normal);
+        return states;
+    }
+
+    /** 构造置顶卡片专属背景，微调卡片底色与描边随当前主题色统一呼应。 */
+    static Drawable makePinnedCardDrawable(Context context) {
+        float density = context.getResources().getDisplayMetrics().density;
+        float radius = 22f * density;
+        int strokePx = Math.max(1, Math.round(density));
+
+        GradientDrawable pressed = new GradientDrawable();
+        pressed.setCornerRadius(radius);
+        pressed.setColor(context.getResources().getColor(R.color.np_glass_pressed));
+        pressed.setStroke(strokePx, accentSoftColor(context));
+
+        GradientDrawable normal = new GradientDrawable();
+        normal.setCornerRadius(radius);
+        normal.setColor(pinnedFillColor(context));
+        normal.setStroke(strokePx, pinnedStrokeColor(context));
+
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[] { android.R.attr.state_pressed }, pressed);
+        states.addState(new int[] {}, normal);
+        return states;
+    }
+
+    /** 为样式面板中的开关轨道与字号/行距滑块动态应用当前主题强调色。 */
+    static void tintSwitchAndSeekBar(Context context, Switch sw, SeekBar... seeks) {
+        int accent = accentColor(context);
+        float density = context.getResources().getDisplayMetrics().density;
+        if (sw != null) {
+            GradientDrawable onTrack = new GradientDrawable();
+            onTrack.setShape(GradientDrawable.RECTANGLE);
+            onTrack.setCornerRadius(14f * density);
+            onTrack.setColor(accent);
+            onTrack.setSize(Math.round(46f * density), Math.round(28f * density));
+
+            GradientDrawable offTrack = new GradientDrawable();
+            offTrack.setShape(GradientDrawable.RECTANGLE);
+            offTrack.setCornerRadius(14f * density);
+            offTrack.setColor(context.getResources().getColor(R.color.np_chip));
+            offTrack.setSize(Math.round(46f * density), Math.round(28f * density));
+
+            StateListDrawable track = new StateListDrawable();
+            track.addState(new int[] { android.R.attr.state_checked }, onTrack);
+            track.addState(new int[] {}, offTrack);
+            sw.setTrackDrawable(track);
+        }
+        if (seeks != null) {
+            for (SeekBar sb : seeks) {
+                if (sb == null) {
+                    continue;
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    ColorStateList csl = ColorStateList.valueOf(accent);
+                    sb.setProgressTintList(csl);
+                    sb.setThumbTintList(csl);
+                } else if (sb.getProgressDrawable() != null) {
+                    sb.getProgressDrawable().setColorFilter(accent, PorterDuff.Mode.SRC_IN);
+                }
+            }
+        }
+    }
+
+    private static int withAlpha(int color, int alpha) {
+        return Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color));
+    }
+
+    private static int blendColor(int base, int overlay, float ratio) {
+        float clamped = Math.max(0f, Math.min(1f, ratio));
+        int r = Math.round(Color.red(base) * (1f - clamped) + Color.red(overlay) * clamped);
+        int g = Math.round(Color.green(base) * (1f - clamped) + Color.green(overlay) * clamped);
+        int b = Math.round(Color.blue(base) * (1f - clamped) + Color.blue(overlay) * clamped);
+        return Color.argb(Color.alpha(base), r, g, b);
     }
 
     /**

@@ -23,6 +23,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.Button;
 import android.widget.EditText;
 
 /**
@@ -73,6 +74,8 @@ public class TitleEditor extends Activity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // 叠加当前选择的强调色，统一弹窗内输入框焦点描边与确认按钮色彩。
+        ThemeHelper.applyAccentOverlay(this);
 
         // Set the View for this Activity object's UI.
         setContentView(R.layout.title_editor);
@@ -100,6 +103,14 @@ public class TitleEditor extends Activity {
 
         // Gets the View ID for the EditText box
         mText = (EditText) this.findViewById(R.id.title);
+        if (mText != null) {
+            mText.setBackground(ThemeHelper.makeFocusedFieldDrawable(this, 14f));
+        }
+        Button okButton = findViewById(R.id.ok);
+        if (okButton != null) {
+            okButton.setBackground(ThemeHelper.makeAccentPillDrawable(this, 22f));
+            okButton.setTextColor(ThemeHelper.onAccentColor(this));
+        }
     }
 
     /**

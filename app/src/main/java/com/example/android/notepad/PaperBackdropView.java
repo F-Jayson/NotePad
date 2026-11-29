@@ -48,7 +48,7 @@ public class PaperBackdropView extends View {
         Canvas tileCanvas = new Canvas(mTileBitmap);
 
         int dotColor = context.getResources().getColor(R.color.np_pattern_dot);
-        int crossColor = context.getResources().getColor(R.color.np_pattern_cross);
+        int crossColor = ThemeHelper.patternCrossColor(context);
 
         Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         dotPaint.setColor(dotColor);

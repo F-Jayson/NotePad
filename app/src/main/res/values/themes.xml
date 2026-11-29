@@ -160,4 +160,89 @@
         <item name="android:textSize">@dimen/np_text_caption</item>
         <item name="android:textColor">@color/np_text_tertiary</item>
     </style>
+
+    <!-- T21 六套主题强调色叠加层：供原生选中高亮、滑块与水波纹随所选配色即时联动（日间 / 夜间）。 -->
+    <style name="ThemeOverlay.NotePad.Accent.Crimson" parent="">
+        <item name="android:colorAccent">#FFA42433</item>
+        <item name="android:colorControlActivated">#FFA42433</item>
+        <item name="android:colorEdgeEffect">#FFA42433</item>
+        <item name="android:textColorHighlight">#42A42433</item>
+    </style>
+
+    <style name="ThemeOverlay.NotePad.Accent.Celadon" parent="">
+        <item name="android:colorAccent">#FF4A9580</item>
+        <item name="android:colorControlActivated">#FF4A9580</item>
+        <item name="android:colorEdgeEffect">#FF4A9580</item>
+        <item name="android:textColorHighlight">#424A9580</item>
+    </style>
+
+    <style name="ThemeOverlay.NotePad.Accent.Ochre" parent="">
+        <item name="android:colorAccent">#FFB46347</item>
+        <item name="android:colorControlActivated">#FFB46347</item>
+        <item name="android:colorEdgeEffect">#FFB46347</item>
+        <item name="android:textColorHighlight">#42B46347</item>
+    </style>
+
+    <style name="ThemeOverlay.NotePad.Accent.Slate" parent="">
+        <item name="android:colorAccent">#FF3F6862</item>
+        <item name="android:colorControlActivated">#FF3F6862</item>
+        <item name="android:colorEdgeEffect">#FF3F6862</item>
+        <item name="android:textColorHighlight">#423F6862</item>
+    </style>
+
+    <style name="ThemeOverlay.NotePad.Accent.Lotus" parent="">
+        <item name="android:colorAccent">#FFCF6F8E</item>
+        <item name="android:colorControlActivated">#FFCF6F8E</item>
+        <item name="android:colorEdgeEffect">#FFCF6F8E</item>
+        <item name="android:textColorHighlight">#42CF6F8E</item>
+    </style>
+
+    <style name="ThemeOverlay.NotePad.Accent.Jacaranda" parent="">
+        <item name="android:colorAccent">#FF7A77C7</item>
+        <item name="android:colorControlActivated">#FF7A77C7</item>
+        <item name="android:colorEdgeEffect">#FF7A77C7</item>
+        <item name="android:textColorHighlight">#427A77C7</item>
+    </style>
+
+    <style name="ThemeOverlay.NotePad.Accent.Dark.Crimson" parent="">
+        <item name="android:colorAccent">#FFE06875</item>
+        <item name="android:colorControlActivated">#FFE06875</item>
+        <item name="android:colorEdgeEffect">#FFE06875</item>
+        <item name="android:textColorHighlight">#52E06875</item>
+    </style>
+
+    <style name="ThemeOverlay.NotePad.Accent.Dark.Celadon" parent="">
+        <item name="android:colorAccent">#FF6CC4AC</item>
+        <item name="android:colorControlActivated">#FF6CC4AC</item>
+        <item name="android:colorEdgeEffect">#FF6CC4AC</item>
+        <item name="android:textColorHighlight">#526CC4AC</item>
+    </style>
+
+    <style name="ThemeOverlay.NotePad.Accent.Dark.Ochre" parent="">
+        <item name="android:colorAccent">#FFE29072</item>
+        <item name="android:colorControlActivated">#FFE29072</item>
+        <item name="android:colorEdgeEffect">#FFE29072</item>
+        <item name="android:textColorHighlight">#52E29072</item>
+    </style>
+
+    <style name="ThemeOverlay.NotePad.Accent.Dark.Slate" parent="">
+        <item name="android:colorAccent">#FF7BAEA6</item>
+        <item name="android:colorControlActivated">#FF7BAEA6</item>
+        <item name="android:colorEdgeEffect">#FF7BAEA6</item>
+        <item name="android:textColorHighlight">#527BAEA6</item>
+    </style>
+
+    <style name="ThemeOverlay.NotePad.Accent.Dark.Lotus" parent="">
+        <item name="android:colorAccent">#FFEDA2BA</item>
+        <item name="android:colorControlActivated">#FFEDA2BA</item>
+        <item name="android:colorEdgeEffect">#FFEDA2BA</item>
+        <item name="android:textColorHighlight">#52EDA2BA</item>
+    </style>
+
+    <style name="ThemeOverlay.NotePad.Accent.Dark.Jacaranda" parent="">
+        <item name="android:colorAccent">#FFAAA8EA</item>
+        <item name="android:colorControlActivated">#FFAAA8EA</item>
+        <item name="android:colorEdgeEffect">#FFAAA8EA</item>
+        <item name="android:textColorHighlight">#52AAA8EA</item>
+    </style>
 </resources>

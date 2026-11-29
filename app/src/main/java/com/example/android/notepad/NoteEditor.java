@@ -768,6 +768,7 @@ public class NoteEditor extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        ThemeHelper.applyAccentOverlay(this);
         ThemeHelper.setupSystemBars(this, false);
 
         /*
@@ -978,6 +979,12 @@ public class NoteEditor extends Activity {
             mActionTitle = custom.findViewById(R.id.editor_title);
             mHeaderMeta = custom.findViewById(R.id.editor_header_meta);
             mHeaderPreviewBadge = custom.findViewById(R.id.editor_header_preview_badge);
+            if (mHeaderPreviewBadge != null) {
+                mHeaderPreviewBadge.setBackground(ThemeHelper.makeSoftBadgeDrawable(this, 999f));
+                if (mHeaderPreviewBadge instanceof TextView) {
+                    ((TextView) mHeaderPreviewBadge).setTextColor(ThemeHelper.accentMarkColor(this));
+                }
+            }
             mHeaderState = custom.findViewById(R.id.editor_header_state);
         }
 
@@ -1304,8 +1311,9 @@ public class NoteEditor extends Activity {
         String status = saved
                 ? getString(R.string.editor_status_saved)
                 : getString(R.string.editor_status_unsaved);
-        int dotColor = getResources().getColor(saved
-                ? R.color.np_accent : R.color.np_warning);
+        int dotColor = saved
+                ? ThemeHelper.accentColor(this)
+                : getResources().getColor(R.color.np_warning);
 
         if (mHeaderPreviewBadge != null) {
             mHeaderPreviewBadge.setVisibility(mPreviewMode ? View.VISIBLE : View.GONE);
@@ -1429,14 +1437,14 @@ public class NoteEditor extends Activity {
         try {
             if (mIsDocumentMode) {
                 int ink = mText.getCurrentTextColor();
-                int accent = getResources().getColor(R.color.np_accent);
+                int accent = ThemeHelper.accentColor(this);
                 boolean previewAll = !mText.hasFocus();
                 float density = getResources().getDisplayMetrics().density;
                 MarkdownStyler.applyLiveDocument(editable, mText.getSelectionStart(),
                         mText.getSelectionEnd(), previewAll, ink, accent, density);
             } else if (mNoteMarkdown) {
                 int ink = mText.getCurrentTextColor();
-                int accent = getResources().getColor(R.color.np_accent);
+                int accent = ThemeHelper.accentColor(this);
                 MarkdownStyler.apply(editable, ink, accent);
             } else {
                 MarkdownStyler.clear(editable);
@@ -1588,7 +1596,7 @@ public class NoteEditor extends Activity {
         int iconSize = Math.round(14 * density);
         icon.setLayoutParams(new LinearLayout.LayoutParams(iconSize, iconSize));
         icon.setImageResource(iconRes);
-        icon.setColorFilter(getResources().getColor(R.color.np_accent));
+        icon.setColorFilter(ThemeHelper.accentColor(this));
         chip.addView(icon);
 
         TextView btn = new TextView(this);
@@ -1643,7 +1651,7 @@ public class NoteEditor extends Activity {
         mdChip.setContentDescription(getString(R.string.menu_markdown));
         mdChip.setPadding(Math.round(10 * density), Math.round(7 * density),
                 Math.round(10 * density), Math.round(7 * density));
-        mdChip.setTextColor(getResources().getColor(R.color.np_accent));
+        mdChip.setTextColor(ThemeHelper.accentColor(this));
         if (active) {
             styleActiveMarkdownToggle(mdChip);
         } else {
@@ -1669,13 +1677,13 @@ public class NoteEditor extends Activity {
             return;
         }
         float density = getResources().getDisplayMetrics().density;
+        int accent = ThemeHelper.accentColor(this);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(14 * density);
-        bg.setColor(getResources().getColor(R.color.np_accent_soft));
-        bg.setStroke(Math.max(1, Math.round(density)),
-                getResources().getColor(R.color.np_accent));
+        bg.setColor(ThemeHelper.accentSoftColor(this));
+        bg.setStroke(Math.max(1, Math.round(density)), accent);
         mdChip.setBackground(bg);
-        mdChip.setTextColor(getResources().getColor(R.color.np_accent));
+        mdChip.setTextColor(accent);
     }
 
     private void applyMarkdownToolbarAction(String kind, String token) {
@@ -1830,7 +1838,7 @@ public class NoteEditor extends Activity {
             return;
         }
         int ink = mText.getCurrentTextColor();
-        int accent = getResources().getColor(R.color.np_accent);
+        int accent = ThemeHelper.accentColor(this);
         String font = EditorStylePrefs.getFontFamily(this);
         boolean serifTitle = EditorStylePrefs.FONT_SANS.equals(font)
                 || EditorStylePrefs.FONT_SERIF.equals(font);
@@ -2030,6 +2038,15 @@ public class NoteEditor extends Activity {
         final LinearLayout inkRow = content.findViewById(R.id.style_ink_row);
         final LinearLayout spacingRow = content.findViewById(R.id.style_spacing_row);
 
+        // 同步强调色到样式抽屉的恢复默认按钮、字号读数、Markdown 开关与滑块。
+        if (resetBtn instanceof TextView) {
+            ((TextView) resetBtn).setTextColor(ThemeHelper.accentColor(this));
+        }
+        if (sizeValue != null) {
+            sizeValue.setTextColor(ThemeHelper.accentColor(this));
+        }
+        ThemeHelper.tintSwitchAndSeekBar(this, markdownSwitch, sizeSeek);
+
         final float density = getResources().getDisplayMetrics().density;
         final Runnable[] selectTab = new Runnable[2];
         selectTab[0] = () -> {
@@ -2146,7 +2163,7 @@ public class NoteEditor extends Activity {
             activeBg.setStroke(Math.max(1, Math.round(0.8f * density)),
                     getResources().getColor(R.color.np_glass_stroke));
             tab.setBackground(activeBg);
-            tab.setTextColor(getResources().getColor(R.color.np_accent));
+            tab.setTextColor(ThemeHelper.accentColor(this));
         } else {
             tab.setBackgroundColor(Color.TRANSPARENT);
             tab.setTextColor(getResources().getColor(R.color.np_text_secondary));
@@ -2165,8 +2182,8 @@ public class NoteEditor extends Activity {
         container.removeAllViews();
         String current = EditorStylePrefs.getFontFamily(this);
         float density = getResources().getDisplayMetrics().density;
-        int accent = getResources().getColor(R.color.np_accent);
-        int accentSoft = getResources().getColor(R.color.np_accent_soft);
+        int accent = ThemeHelper.accentColor(this);
+        int accentSoft = ThemeHelper.accentSoftColor(this);
         int chipBg = getResources().getColor(R.color.np_chip);
         int textPrimary = getResources().getColor(R.color.np_text_primary);
         int textSecondary = getResources().getColor(R.color.np_text_secondary);
@@ -2211,7 +2228,7 @@ public class NoteEditor extends Activity {
         String currentInk = EditorStylePrefs.getInkColor(this);
         String paper = EditorStylePrefs.getPaperStyle(this);
         float density = getResources().getDisplayMetrics().density;
-        int accent = getResources().getColor(R.color.np_accent);
+        int accent = ThemeHelper.accentColor(this);
         int textPrimary = getResources().getColor(R.color.np_text_primary);
         int textSecondary = getResources().getColor(R.color.np_text_secondary);
         int size = Math.round(34 * density);
@@ -2281,8 +2298,8 @@ public class NoteEditor extends Activity {
         container.removeAllViews();
         String current = EditorStylePrefs.getLineSpacing(this);
         float density = getResources().getDisplayMetrics().density;
-        int accent = getResources().getColor(R.color.np_accent);
-        int accentSoft = getResources().getColor(R.color.np_accent_soft);
+        int accent = ThemeHelper.accentColor(this);
+        int accentSoft = ThemeHelper.accentSoftColor(this);
         int chipBg = getResources().getColor(R.color.np_chip);
         int textPrimary = getResources().getColor(R.color.np_text_primary);
         int textSecondary = getResources().getColor(R.color.np_text_secondary);
@@ -2325,7 +2342,7 @@ public class NoteEditor extends Activity {
         container.removeAllViews();
         String current = EditorStylePrefs.getPaperStyle(this);
         float density = getResources().getDisplayMetrics().density;
-        int accent = getResources().getColor(R.color.np_accent);
+        int accent = ThemeHelper.accentColor(this);
         int textPrimary = getResources().getColor(R.color.np_text_primary);
         int textSecondary = getResources().getColor(R.color.np_text_secondary);
         int size = Math.round(38 * density);
@@ -2478,8 +2495,8 @@ public class NoteEditor extends Activity {
         row2.removeAllViews();
         String current = EditorStylePrefs.getRuleStyleForMode(this, mNoteMarkdown);
         float density = getResources().getDisplayMetrics().density;
-        int accent = getResources().getColor(R.color.np_accent);
-        int accentSoft = getResources().getColor(R.color.np_accent_soft);
+        int accent = ThemeHelper.accentColor(this);
+        int accentSoft = ThemeHelper.accentSoftColor(this);
         int chipBg = getResources().getColor(R.color.np_chip);
         int textPrimary = getResources().getColor(R.color.np_text_primary);
         int textSecondary = getResources().getColor(R.color.np_text_secondary);
@@ -2910,6 +2927,9 @@ public class NoteEditor extends Activity {
 
         View doneBtn = findViewById(R.id.doc_btn_done);
         if (doneBtn != null) {
+            if (doneBtn instanceof ImageView) {
+                ((ImageView) doneBtn).setColorFilter(ThemeHelper.accentColor(this));
+            }
             doneBtn.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                 saveDocumentInPlace();
@@ -3127,7 +3147,7 @@ public class NoteEditor extends Activity {
             return;
         }
         int ink = currentInkColor();
-        int accent = getResources().getColor(R.color.np_accent);
+        int accent = ThemeHelper.accentColor(this);
         int disabledGrey = Color.argb(0x4D, Color.red(ink), Color.green(ink), Color.blue(ink));
         boolean bodyToolsEnabled = mIsDocumentMode && !isTitleFocused();
 
@@ -3359,7 +3379,7 @@ public class NoteEditor extends Activity {
         int[] bounds = currentLineBounds();
         final MarkdownStyler.ActiveBlockHighlightSpan highlightSpan =
                 new MarkdownStyler.ActiveBlockHighlightSpan(
-                        getResources().getColor(R.color.np_accent_soft));
+                        ThemeHelper.accentSoftColor(this));
         if (bounds[1] >= bounds[0] && bounds[0] < ed.length()) {
             ed.setSpan(highlightSpan, bounds[0], Math.max(bounds[0], bounds[1]),
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -3495,15 +3515,15 @@ public class NoteEditor extends Activity {
 
         TextView pinLabel = content.findViewById(R.id.outline_pin_label);
         ImageView pinIcon = content.findViewById(R.id.outline_pin_icon);
+        int outlineAccent = ThemeHelper.accentColor(this);
+        int outlinePrimary = getResources().getColor(R.color.np_text_primary);
         if (pinLabel != null) {
             pinLabel.setText(mNotePinned ? R.string.note_action_unpin : R.string.note_action_pin);
-            pinLabel.setTextColor(getResources().getColor(
-                    mNotePinned ? R.color.np_accent : R.color.np_text_primary));
+            pinLabel.setTextColor(mNotePinned ? outlineAccent : outlinePrimary);
         }
         if (pinIcon != null) {
             pinIcon.setImageResource(mNotePinned ? R.drawable.ic_np_bookmark : R.drawable.ic_np_pin);
-            pinIcon.setColorFilter(getResources().getColor(
-                    mNotePinned ? R.color.np_accent : R.color.np_text_primary));
+            pinIcon.setColorFilter(mNotePinned ? outlineAccent : outlinePrimary);
         }
 
         content.findViewById(R.id.outline_action_style).setOnClickListener(v -> {

@@ -239,7 +239,9 @@ final class QuickNoteSheet {
         final Runnable recomputeHeightBounds = () -> {
             int[] loc = new int[2];
             scrimContainer.getLocationOnScreen(loc);
-            int screenH = res.getDisplayMetrics().heightPixels;
+            View rootView = scrimContainer.getRootView();
+            int screenH = (rootView != null && rootView.getHeight() > 0)
+                    ? rootView.getHeight() : res.getDisplayMetrics().heightPixels;
             int containerH = scrimContainer.getHeight();
             if (containerH <= 0) {
                 containerH = screenH;
@@ -303,9 +305,32 @@ final class QuickNoteSheet {
             anim.setInterpolator(new DecelerateInterpolator(1.5f));
             anim.addUpdateListener(a -> {
                 float f = (float) a.getAnimatedValue();
-                currentContentHeightRef[0] = Math.round(startH + (targetH - startH) * f);
+                // 动画每帧动态读取最新目标高度，避免展开期间系统栏或输入法插槽变化导致末帧回写过期值。
+                int liveTargetH = targetFull ? fullHeightRef[0] : halfHeightRef[0];
+                currentContentHeightRef[0] = Math.round(startH + (liveTargetH - startH) * f);
                 sheetRoot.setTranslationY(startTrans * (1f - f));
                 applySheetLayoutHeight.run();
+            });
+            anim.addListener(new android.animation.AnimatorListenerAdapter() {
+                private boolean cancelled;
+
+                @Override
+                public void onAnimationCancel(android.animation.Animator animation) {
+                    cancelled = true;
+                }
+
+                @Override
+                public void onAnimationEnd(android.animation.Animator animation) {
+                    if (heightAnimRef[0] == animation) {
+                        heightAnimRef[0] = null;
+                    }
+                    if (!cancelled) {
+                        currentContentHeightRef[0] = isFullScreen[0]
+                                ? fullHeightRef[0] : halfHeightRef[0];
+                        sheetRoot.setTranslationY(0f);
+                        applySheetLayoutHeight.run();
+                    }
+                }
             });
             heightAnimRef[0] = anim;
             anim.start();
@@ -324,9 +349,13 @@ final class QuickNoteSheet {
         syncUndoAppearance.run();
 
         undoHolder[0].setEnabled(false);
+        final int accentColor = ThemeHelper.accentColor(host);
+        final int onAccentColor = ThemeHelper.onAccentColor(host);
+        timeBtn.setColorFilter(accentColor);
+
         editText.setText(initialCombined[0]);
         MarkdownStyler.applyQuickNoteTasks(editText.getText(), primaryInk,
-                res.getColor(R.color.np_accent), density);
+                accentColor, density);
         editText.setSelection(editText.getText().length());
         undoHolder[0].attach(editText);
         undoHolder[0].setEnabled(true);
@@ -337,8 +366,8 @@ final class QuickNoteSheet {
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(10 * density);
             if (hasContent) {
-                bg.setColor(res.getColor(R.color.np_accent));
-                submitBtn.setTextColor(res.getColor(R.color.np_on_accent));
+                bg.setColor(accentColor);
+                submitBtn.setTextColor(onAccentColor);
             } else {
                 bg.setColor(res.getColor(R.color.np_chip));
                 submitBtn.setTextColor(disabledGrey);
@@ -347,7 +376,6 @@ final class QuickNoteSheet {
         };
         syncSubmitAppearance.run();
 
-        final int accentColor = res.getColor(R.color.np_accent);
         editText.addTextChangedListener(new TextWatcher() {
             private int pendingNewline = -1;
             private int pendingTaskDeleteStart = -1;
@@ -436,9 +464,9 @@ final class QuickNoteSheet {
             ruled[0] = !ruled[0];
             editText.setRuleStyle(ruled[0]
                     ? EditorStylePrefs.RULE_SOLID : EditorStylePrefs.RULE_NONE);
-            styleBtn.setTextColor(ruled[0] ? res.getColor(R.color.np_accent) : primaryInk);
+            styleBtn.setTextColor(ruled[0] ? accentColor : primaryInk);
         });
-        styleBtn.setTextColor(ruled[0] ? res.getColor(R.color.np_accent) : primaryInk);
+        styleBtn.setTextColor(ruled[0] ? accentColor : primaryInk);
 
         // 构建五色色标圆点条，点击即时绑定本条小记色标
         final Runnable rebuildColorRow = new Runnable() {

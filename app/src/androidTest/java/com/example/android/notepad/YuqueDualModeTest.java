@@ -286,7 +286,7 @@ public class YuqueDualModeTest extends ActivityInstrumentationTestCase2<NoteEdit
             handleZone.dispatchTouchEvent(up);
             up.recycle();
         });
-        Thread.sleep(350);
+        Thread.sleep(600);
         getInstrumentation().waitForIdleSync();
 
         runTestOnUiThread(() -> {

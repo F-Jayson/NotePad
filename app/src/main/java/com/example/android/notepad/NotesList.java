@@ -161,6 +161,9 @@ public class NotesList extends ListActivity {
     private SimpleCursorAdapter adapter;
     private String searchQuery = "";
     private int filterType = FILTER_ALL;
+    private String activeAccentKey;
+    // 仅供自动化测试读取最近一次打开的设置抽屉弹窗引用。
+    private Dialog lastMoreDialog;
     // 暂存等待系统文件选择器返回的待导出笔记 URI，避免同名笔记混淆。
     private Uri pendingExportUri;
 
@@ -214,6 +217,9 @@ public class NotesList extends ListActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // 叠加当前选择的文化主题强调色（日间 / 夜间），必须在 setContentView 之前调用。
+        ThemeHelper.applyAccentOverlay(this);
+        activeAccentKey = ThemeHelper.getAccentKey(this);
 
         // The user does not need to hold down the key to use menu shortcuts.
         setDefaultKeyMode(DEFAULT_KEYS_SHORTCUT);
@@ -273,9 +279,9 @@ public class NotesList extends ListActivity {
         // 保留原有标题控件 ID，在标题下方绑定修改时间和正文摘要。
         int[] viewIDs = { android.R.id.text1, R.id.note_modified, R.id.note_preview };
 
-        // 搜索高亮色。卡片色点改由笔记自己的颜色列决定。
-        highlightColor = getResources().getColor(R.color.np_highlight);
-        markColor = getResources().getColor(R.color.np_search_mark);
+        // 搜索高亮色与数字强调色随所选文化主题动态联动。
+        highlightColor = ThemeHelper.accentHighlightColor(this);
+        markColor = ThemeHelper.accentMarkColor(this);
 
         // 沿用适配器的变更监听，初始游标由 onResume 查询后交给适配器。
         adapter
@@ -296,11 +302,14 @@ public class NotesList extends ListActivity {
                 int noteType = cursor.getInt(COLUMN_INDEX_TYPE);
                 boolean isDocument = noteType == NotePad.Notes.TYPE_DOCUMENT;
 
-                // 置顶卡片切换微暖青瓷描边背景，普通卡片保持清爽白/暗岩表面。
+                // 置顶卡片按当前主题强调色绘制微调描边与浅衬底，普通卡片保持清爽表面。
                 View card = view.findViewById(R.id.note_card);
                 if (card != null) {
-                    card.setBackgroundResource(pinned
-                            ? R.drawable.bg_card_pinned : R.drawable.bg_card);
+                    if (pinned) {
+                        card.setBackground(ThemeHelper.makePinnedCardDrawable(NotesList.this));
+                    } else {
+                        card.setBackgroundResource(R.drawable.bg_card);
+                    }
                 }
                 // 同步着色时间胶囊前的圆点，保留轻量的色彩分类辨识度。
                 View dot = view.findViewById(R.id.note_accent);
@@ -326,6 +335,10 @@ public class NotesList extends ListActivity {
                 TextView docBadge = view.findViewById(R.id.note_doc_badge);
                 if (docBadge != null) {
                     docBadge.setVisibility(isDocument ? View.VISIBLE : View.GONE);
+                    if (isDocument) {
+                        docBadge.setBackground(ThemeHelper.makeSoftBadgeDrawable(NotesList.this, 999f));
+                        docBadge.setTextColor(ThemeHelper.accentColor(NotesList.this));
+                    }
                 }
 
                 // 统计正文中待办事项进度（- [ ] / - [x]），仅在存在待办时展示胶囊。
@@ -432,6 +445,14 @@ public class NotesList extends ListActivity {
         themeToggle = findViewById(R.id.theme_toggle);
         moreButton = findViewById(R.id.more_button);
         fab = findViewById(R.id.fab_add);
+        countView.setBackground(ThemeHelper.makeSoftBadgeDrawable(this, 999f));
+        countView.setTextColor(markColor);
+        View searchBox = findViewById(R.id.search_box);
+        if (searchBox != null) {
+            searchBox.setBackground(ThemeHelper.makeSearchBoxDrawable(this));
+        }
+        fab.setBackground(ThemeHelper.makeFabDrawable(this));
+        fab.setColorFilter(ThemeHelper.onAccentColor(this));
         filterAllBtn = findViewById(R.id.filter_all);
         filterQuickBtn = findViewById(R.id.filter_quick);
         filterDocBtn = findViewById(R.id.filter_doc);
@@ -528,8 +549,9 @@ public class NotesList extends ListActivity {
         });
         searchInput.setOnFocusChangeListener((v, hasFocus) -> {
             if (searchIcon != null) {
-                searchIcon.setColorFilter(getResources().getColor(
-                        hasFocus ? R.color.np_accent : R.color.np_text_tertiary));
+                searchIcon.setColorFilter(hasFocus
+                        ? ThemeHelper.accentColor(this)
+                        : getResources().getColor(R.color.np_text_tertiary));
             }
             updateBackCallback();
         });
@@ -654,8 +676,8 @@ public class NotesList extends ListActivity {
 
         LinearLayout container = content.findViewById(R.id.language_options_container);
         float density = getResources().getDisplayMetrics().density;
-        int accent = getResources().getColor(R.color.np_accent);
-        int accentSoft = getResources().getColor(R.color.np_accent_soft);
+        int accent = ThemeHelper.accentColor(this);
+        int accentSoft = ThemeHelper.accentSoftColor(this);
         int textPrimary = getResources().getColor(R.color.np_text_primary);
 
         for (int i = 0; i < codes.length; i++) {
@@ -730,6 +752,14 @@ public class NotesList extends ListActivity {
         View addCard = content.findViewById(R.id.more_action_add);
         View addDocCard = content.findViewById(R.id.more_action_add_doc);
         View pasteCard = content.findViewById(R.id.more_action_paste);
+        int accentColor = ThemeHelper.accentColor(this);
+        int accentMark = ThemeHelper.accentMarkColor(this);
+        if (addCard instanceof ViewGroup && ((ViewGroup) addCard).getChildAt(0) instanceof ImageView) {
+            ((ImageView) ((ViewGroup) addCard).getChildAt(0)).setColorFilter(accentColor);
+        }
+        if (addDocCard instanceof ViewGroup && ((ViewGroup) addDocCard).getChildAt(0) instanceof ImageView) {
+            ((ImageView) ((ViewGroup) addDocCard).getChildAt(0)).setColorFilter(accentColor);
+        }
         ClipboardManager clipboard = (ClipboardManager)
                 getSystemService(Context.CLIPBOARD_SERVICE);
         boolean canPaste = clipboard != null && clipboard.hasPrimaryClip();
@@ -788,9 +818,22 @@ public class NotesList extends ListActivity {
         lightTab.setOnClickListener(modeClick);
         darkTab.setOnClickListener(modeClick);
 
+        // 六套文化主题色选取色板
+        TextView accentValue = content.findViewById(R.id.more_accent_value);
+        LinearLayout accentRow = content.findViewById(R.id.more_accent_row);
+        if (accentValue != null) {
+            accentValue.setText(ThemeHelper.accentLabelRes(ThemeHelper.getAccentKey(this)));
+            accentValue.setTextColor(accentMark);
+        }
+        if (accentRow != null) {
+            bindAccentThemeChoices(accentRow, dialog);
+        }
+
         // 界面语言胶囊展示当前语言，点击后弹出统一圆角语言选择弹窗
         TextView langValue = content.findViewById(R.id.more_language_value);
         langValue.setText(currentLanguageLabel());
+        langValue.setBackground(ThemeHelper.makeSoftBadgeDrawable(this, 999f));
+        langValue.setTextColor(accentMark);
         content.findViewById(R.id.more_action_language).setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             dialog.dismiss();
@@ -800,6 +843,12 @@ public class NotesList extends ListActivity {
         // WebDAV 云备份与恢复入口行
         View cloudBackupRow = content.findViewById(R.id.more_action_cloud_backup);
         if (cloudBackupRow != null) {
+            if (cloudBackupRow instanceof ViewGroup && ((ViewGroup) cloudBackupRow).getChildCount() > 1
+                    && ((ViewGroup) cloudBackupRow).getChildAt(1) instanceof TextView) {
+                TextView cloudBadge = (TextView) ((ViewGroup) cloudBackupRow).getChildAt(1);
+                cloudBadge.setBackground(ThemeHelper.makeSoftBadgeDrawable(this, 999f));
+                cloudBadge.setTextColor(accentMark);
+            }
             cloudBackupRow.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                 dialog.dismiss();
@@ -809,7 +858,70 @@ public class NotesList extends ListActivity {
 
         // 兼容第三方通过 CATEGORY_ALTERNATIVE 注册的扩展菜单项
         bindMoreAlternatives(content.findViewById(R.id.more_alternatives_container), dialog);
+        lastMoreDialog = dialog;
         dialog.show();
+    }
+
+    Dialog getLastMoreDialogForTest() {
+        return lastMoreDialog;
+    }
+
+    /** 渲染六套主题色（师大绛红、星雨青绿、钟楼赭红、旗山苍黛、乐厅荷粉、蓝花楹紫）圆形色板并支持切换。 */
+    private void bindAccentThemeChoices(LinearLayout row, Dialog dialog) {
+        row.removeAllViews();
+        float density = getResources().getDisplayMetrics().density;
+        int touchHeight = Math.round(44 * density);
+        int dotSize = Math.round(28 * density);
+        int ringSize = Math.round(36 * density);
+        int checkSize = Math.round(14 * density);
+        String currentKey = ThemeHelper.getAccentKey(this);
+
+        for (String key : ThemeHelper.ACCENT_KEYS) {
+            boolean selected = key.equals(currentKey);
+            int swatchColor = ThemeHelper.accentSwatchColor(key);
+
+            FrameLayout slot = new FrameLayout(this);
+            LinearLayout.LayoutParams slotLp = new LinearLayout.LayoutParams(0, touchHeight, 1f);
+            slot.setLayoutParams(slotLp);
+            slot.setContentDescription(getString(ThemeHelper.accentLabelRes(key)));
+
+            if (selected) {
+                View ring = new View(this);
+                ring.setLayoutParams(new FrameLayout.LayoutParams(ringSize, ringSize, Gravity.CENTER));
+                GradientDrawable ringShape = new GradientDrawable();
+                ringShape.setShape(GradientDrawable.OVAL);
+                ringShape.setColor(Color.TRANSPARENT);
+                ringShape.setStroke(Math.round(2f * density), swatchColor);
+                ring.setBackground(ringShape);
+                slot.addView(ring);
+            }
+
+            View dot = new View(this);
+            dot.setLayoutParams(new FrameLayout.LayoutParams(dotSize, dotSize, Gravity.CENTER));
+            GradientDrawable shape = new GradientDrawable();
+            shape.setShape(GradientDrawable.OVAL);
+            shape.setColor(swatchColor);
+            shape.setStroke(Math.round(density), 0x24000000);
+            dot.setBackground(shape);
+            slot.addView(dot);
+
+            if (selected) {
+                ImageView check = new ImageView(this);
+                check.setLayoutParams(new FrameLayout.LayoutParams(checkSize, checkSize, Gravity.CENTER));
+                check.setImageResource(R.drawable.ic_np_check_white);
+                slot.addView(check);
+            }
+
+            slot.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                dialog.dismiss();
+                if (!key.equals(ThemeHelper.getAccentKey(this))) {
+                    ThemeHelper.setAccentKey(this, key);
+                    switchThemeFrom(moreButton);
+                }
+            });
+            row.addView(slot);
+        }
     }
 
     private void styleMoreThemeTab(TextView tab, boolean active, float density) {
@@ -823,7 +935,7 @@ public class NotesList extends ListActivity {
             activeBg.setStroke(Math.max(1, Math.round(0.8f * density)),
                     getResources().getColor(R.color.np_glass_stroke));
             tab.setBackground(activeBg);
-            tab.setTextColor(getResources().getColor(R.color.np_accent));
+            tab.setTextColor(ThemeHelper.accentColor(this));
         } else {
             tab.setBackgroundColor(Color.TRANSPARENT);
             tab.setTextColor(getResources().getColor(R.color.np_text_secondary));
@@ -894,10 +1006,10 @@ public class NotesList extends ListActivity {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(15 * density);
         if (active) {
-            bg.setColor(getResources().getColor(R.color.np_accent_soft));
-            bg.setStroke(Math.max(1, Math.round(1.2f * density)),
-                    getResources().getColor(R.color.np_accent));
-            pill.setTextColor(getResources().getColor(R.color.np_accent));
+            int accent = ThemeHelper.accentColor(this);
+            bg.setColor(ThemeHelper.accentSoftColor(this));
+            bg.setStroke(Math.max(1, Math.round(1.2f * density)), accent);
+            pill.setTextColor(accent);
         } else {
             bg.setColor(getResources().getColor(R.color.np_chip));
             bg.setStroke(0, Color.TRANSPARENT);
@@ -915,17 +1027,32 @@ public class NotesList extends ListActivity {
         dialog.setCanceledOnTouchOutside(true);
         ThemeHelper.setupBottomSheetWindow(this, dialog, content);
 
-        content.findViewById(R.id.create_choice_quick).setOnClickListener(v -> {
+        View quickChoice = content.findViewById(R.id.create_choice_quick);
+        View docChoice = content.findViewById(R.id.create_choice_doc);
+        tintChoiceCardIcon(quickChoice);
+        tintChoiceCardIcon(docChoice);
+
+        quickChoice.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             dialog.dismiss();
             QuickNoteSheet.show(this, getIntent().getData(), null, this::refreshNotes);
         });
-        content.findViewById(R.id.create_choice_doc).setOnClickListener(v -> {
+        docChoice.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             dialog.dismiss();
             startNewDocument();
         });
         dialog.show();
+    }
+
+    private void tintChoiceCardIcon(View choiceRow) {
+        if (choiceRow instanceof ViewGroup && ((ViewGroup) choiceRow).getChildAt(0) instanceof ViewGroup) {
+            ViewGroup iconBox = (ViewGroup) ((ViewGroup) choiceRow).getChildAt(0);
+            iconBox.setBackground(ThemeHelper.makeSoftBadgeDrawable(this, 999f));
+            if (iconBox.getChildAt(0) instanceof ImageView) {
+                ((ImageView) iconBox.getChildAt(0)).setColorFilter(ThemeHelper.accentColor(this));
+            }
+        }
     }
 
     private void startNewDocument() {
@@ -974,6 +1101,10 @@ public class NotesList extends ListActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (!ThemeHelper.getAccentKey(this).equals(activeAccentKey)) {
+            recreate();
+            return;
+        }
         // 编辑、新建或改标题后，按当前搜索词重新确定哪些笔记仍然匹配。
         refreshNotes();
     }
@@ -1553,9 +1684,13 @@ public class NotesList extends ListActivity {
      */
     private void bindTaskAndMarkdownBadges(View cardRoot, String note, boolean markdown) {
         View taskChip = cardRoot.findViewById(R.id.note_task_chip);
-        View mdBadge = cardRoot.findViewById(R.id.note_md_badge);
+        TextView mdBadge = cardRoot.findViewById(R.id.note_md_badge);
         if (mdBadge != null) {
             mdBadge.setVisibility(markdown ? View.VISIBLE : View.GONE);
+            if (markdown) {
+                mdBadge.setBackground(ThemeHelper.makeSoftBadgeDrawable(this, 999f));
+                mdBadge.setTextColor(ThemeHelper.accentMarkColor(this));
+            }
         }
         if (taskChip == null) {
             return;
@@ -1588,8 +1723,9 @@ public class NotesList extends ListActivity {
         }
         taskChip.setVisibility(View.VISIBLE);
         boolean allDone = done == total;
-        int tint = getResources().getColor(allDone
-                ? R.color.np_search_mark : R.color.np_text_tertiary);
+        int tint = allDone
+                ? ThemeHelper.accentMarkColor(this)
+                : getResources().getColor(R.color.np_text_tertiary);
         ImageView icon = cardRoot.findViewById(R.id.note_task_icon);
         TextView text = cardRoot.findViewById(R.id.note_task_text);
         if (icon != null) {
@@ -1690,17 +1826,17 @@ public class NotesList extends ListActivity {
         ImageView pinIcon = content.findViewById(R.id.note_action_pin_icon);
         Runnable syncPinUi = () -> {
             boolean isPinned = pinned[0] == 1;
+            int activeAccent = ThemeHelper.accentColor(this);
+            int primaryText = getResources().getColor(R.color.np_text_primary);
             if (pinLabel != null) {
                 pinLabel.setText(isPinned
                         ? R.string.note_action_unpin : R.string.note_action_pin);
-                pinLabel.setTextColor(getResources().getColor(isPinned
-                        ? R.color.np_accent : R.color.np_text_primary));
+                pinLabel.setTextColor(isPinned ? activeAccent : primaryText);
             }
             if (pinIcon != null) {
                 pinIcon.setImageResource(isPinned
                         ? R.drawable.ic_np_bookmark : R.drawable.ic_np_pin);
-                pinIcon.setColorFilter(getResources().getColor(isPinned
-                        ? R.color.np_accent : R.color.np_text_primary));
+                pinIcon.setColorFilter(isPinned ? activeAccent : primaryText);
             }
         };
         syncPinUi.run();
@@ -1727,6 +1863,7 @@ public class NotesList extends ListActivity {
             if (convertIcon != null) {
                 convertIcon.setImageResource(isDocument
                         ? R.drawable.ic_np_quick_note : R.drawable.ic_np_doc_type);
+                convertIcon.setColorFilter(ThemeHelper.accentColor(this));
             }
             convertRow.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
