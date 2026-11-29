@@ -105,6 +105,7 @@ public class NotesList extends ListActivity {
             NotePad.Notes.COLUMN_NAME_PINNED,
             NotePad.Notes.COLUMN_NAME_COLOR,
             NotePad.Notes.COLUMN_NAME_MARKDOWN,
+            NotePad.Notes.COLUMN_NAME_TYPE,
     };
 
     /** 行 ID 所在列，用于给卡片分配点缀色。 */
@@ -122,6 +123,7 @@ public class NotesList extends ListActivity {
     private static final int COLUMN_INDEX_PINNED = 4;
     private static final int COLUMN_INDEX_COLOR = 5;
     private static final int COLUMN_INDEX_MARKDOWN = 6;
+    private static final int COLUMN_INDEX_TYPE = 7;
 
     /** 用户可选的卡片色点，顺序与颜色资源一一对应。 */
     static final String[] NOTE_COLOR_KEYS = {
@@ -135,6 +137,8 @@ public class NotesList extends ListActivity {
     // 将全角空格等 Unicode 分隔符也视为纯空白输入。
     private static final Pattern BLANK_QUERY = Pattern.compile("[\\s\\p{Z}]*");
     private static final String STATE_SEARCH_QUERY = "searchQuery";
+    private static final String STATE_FILTER_TYPE = "filterType";
+    private static final int FILTER_ALL = -1;
 
     // 折叠正文中的换行和连续空白，让摘要以一段文字显示。
     private static final Pattern WHITESPACE = Pattern.compile("[\\s\\p{Z}]+");
@@ -144,9 +148,13 @@ public class NotesList extends ListActivity {
     // 适配器持有当前查询游标，关键词在打开编辑器和重建列表时保留。
     private SimpleCursorAdapter adapter;
     private String searchQuery = "";
+    private int filterType = FILTER_ALL;
 
-    // T04 新增的界面控件：顶部栏、滚动遮罩背景、搜索框、空状态与新建按钮。
+    // T04/T20 新增的界面控件：顶部栏、筛选胶囊、滚动遮罩背景、搜索框、空状态与新建按钮。
     private View header;
+    private TextView filterAllBtn;
+    private TextView filterQuickBtn;
+    private TextView filterDocBtn;
     private android.graphics.drawable.Drawable headerScrimBg;
     private ImageView searchIcon;
     private TextView countView;
@@ -213,6 +221,7 @@ public class NotesList extends ListActivity {
         setContentView(R.layout.notes_list);
         if (savedInstanceState != null) {
             searchQuery = savedInstanceState.getString(STATE_SEARCH_QUERY, "");
+            filterType = savedInstanceState.getInt(STATE_FILTER_TYPE, FILTER_ALL);
         }
 
         /*
@@ -265,6 +274,8 @@ public class NotesList extends ListActivity {
                         cursor.getString(COLUMN_INDEX_COLOR)));
                 boolean pinned = cursor.getInt(COLUMN_INDEX_PINNED) == 1;
                 boolean markdown = cursor.getInt(COLUMN_INDEX_MARKDOWN) == 1;
+                int noteType = cursor.getInt(COLUMN_INDEX_TYPE);
+                boolean isDocument = noteType == NotePad.Notes.TYPE_DOCUMENT;
 
                 // 置顶卡片切换微暖青瓷描边背景，普通卡片保持清爽白/暗岩表面。
                 View card = view.findViewById(R.id.note_card);
@@ -281,19 +292,45 @@ public class NotesList extends ListActivity {
                 if (pinned) {
                     pin.setColorFilter(color);
                 }
+                // 置顶时为右上角书签预留右边距（有标题留给标题，无标题小记留给正文）。
+                TextView titleView = view.findViewById(android.R.id.text1);
+                TextView previewView = view.findViewById(R.id.note_preview);
+                int pinReserve = pinned ? dp(24) : 0;
+                if (titleView != null && titleView.getVisibility() == View.VISIBLE) {
+                    titleView.setPadding(0, 0, pinReserve, 0);
+                    if (previewView != null) previewView.setPadding(0, 0, 0, 0);
+                } else if (previewView != null) {
+                    previewView.setPadding(0, 0, pinReserve, 0);
+                }
+
+                // 区分「文档」微标签与旧版小记 Markdown 标签，帮助用户一眼辨识类型。
+                TextView docBadge = view.findViewById(R.id.note_doc_badge);
+                if (docBadge != null) {
+                    docBadge.setVisibility(isDocument ? View.VISIBLE : View.GONE);
+                }
 
                 // 统计正文中待办事项进度（- [ ] / - [x]），仅在存在待办时展示胶囊。
-                bindTaskAndMarkdownBadges(view, cursor.getString(COLUMN_INDEX_NOTE), markdown);
+                bindTaskAndMarkdownBadges(view, cursor.getString(COLUMN_INDEX_NOTE),
+                        markdown && !isDocument);
             }
         };
-        // 标题与摘要在搜索时高亮关键词，时间按“今天／昨天／日期”加时分显示。
+        // 标题与摘要在搜索时高亮关键词；无标题小记隐藏空标题栏并直接以多行正文卡片呈现。
         adapter.setViewBinder((view, row, columnIndex) -> {
             int viewId = view.getId();
+            int noteType = row.getInt(COLUMN_INDEX_TYPE);
+            boolean isQuickNote = noteType == NotePad.Notes.TYPE_QUICK_NOTE;
             if (viewId == android.R.id.text1) {
                 String title = row.getString(columnIndex);
+                String body = row.getString(COLUMN_INDEX_NOTE);
                 TextView titleView = (TextView) view;
-                // 正文第一行标题留空时以弱化次要色显示“无标题”占位，与真实标题区分。
-                if (title == null || title.trim().isEmpty()) {
+                boolean blankTitle = title == null || title.trim().isEmpty();
+                if (blankTitle && isQuickNote && body != null && !body.trim().isEmpty()) {
+                    // 纯小记卡片不生硬显示“无标题”，直接让正文摘要撑起主体。
+                    titleView.setVisibility(View.GONE);
+                    return true;
+                }
+                titleView.setVisibility(View.VISIBLE);
+                if (blankTitle) {
                     titleView.setTextColor(getResources().getColor(R.color.np_text_tertiary));
                     titleView.setText(R.string.note_untitled);
                 } else {
@@ -302,11 +339,25 @@ public class NotesList extends ListActivity {
                 }
                 return true;
             } else if (viewId == R.id.note_preview) {
-                String preview = buildPreview(row.getString(COLUMN_INDEX_TITLE),
-                        row.getString(columnIndex), row.getInt(COLUMN_INDEX_MARKDOWN) == 1);
+                String title = row.getString(COLUMN_INDEX_TITLE);
+                boolean blankTitle = title == null || title.trim().isEmpty();
+                TextView previewView = (TextView) view;
+                String preview;
+                if (isQuickNote && blankTitle && !isSearching()) {
+                    preview = buildQuickNotePreview(row.getString(columnIndex));
+                    previewView.setMaxLines(4);
+                    previewView.setTextSize(15.5f);
+                    previewView.setTextColor(getResources().getColor(R.color.np_text_primary));
+                } else {
+                    preview = buildPreview(title, row.getString(columnIndex),
+                            row.getInt(COLUMN_INDEX_MARKDOWN) == 1);
+                    previewView.setMaxLines(2);
+                    previewView.setTextSize(14f);
+                    previewView.setTextColor(getResources().getColor(R.color.np_text_secondary));
+                }
                 // 正文为空或与标题完全重复时隐藏摘要行，卡片随之变矮。
-                view.setVisibility(preview.isEmpty() ? View.GONE : View.VISIBLE);
-                ((TextView) view).setText(highlight(preview));
+                previewView.setVisibility(preview.isEmpty() ? View.GONE : View.VISIBLE);
+                previewView.setText(highlight(preview));
                 return true;
             } else if (viewId != R.id.note_modified) {
                 return false;
@@ -362,6 +413,9 @@ public class NotesList extends ListActivity {
         themeToggle = findViewById(R.id.theme_toggle);
         moreButton = findViewById(R.id.more_button);
         fab = findViewById(R.id.fab_add);
+        filterAllBtn = findViewById(R.id.filter_all);
+        filterQuickBtn = findViewById(R.id.filter_quick);
+        filterDocBtn = findViewById(R.id.filter_doc);
         emptyView = findViewById(android.R.id.empty);
         emptyArt = findViewById(R.id.empty_art);
         emptyTitle = findViewById(R.id.empty_title);
@@ -401,6 +455,25 @@ public class NotesList extends ListActivity {
 
         moreButton.setOnClickListener(this::showMoreMenu);
         fab.setOnClickListener(v -> createNote());
+
+        View.OnClickListener filterClick = v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            int target = FILTER_ALL;
+            if (v.getId() == R.id.filter_quick) {
+                target = NotePad.Notes.TYPE_QUICK_NOTE;
+            } else if (v.getId() == R.id.filter_doc) {
+                target = NotePad.Notes.TYPE_DOCUMENT;
+            }
+            if (filterType != target) {
+                filterType = target;
+                syncFilterPills();
+                refreshNotes();
+            }
+        };
+        if (filterAllBtn != null) filterAllBtn.setOnClickListener(filterClick);
+        if (filterQuickBtn != null) filterQuickBtn.setOnClickListener(filterClick);
+        if (filterDocBtn != null) filterDocBtn.setOnClickListener(filterClick);
+        syncFilterPills();
 
         // 搜索框：先恢复关键词再监听，避免恢复时重复查询。
         searchInput.setText(searchQuery);
@@ -636,6 +709,7 @@ public class NotesList extends ListActivity {
         ThemeHelper.setupBottomSheetWindow(this, dialog, content);
 
         View addCard = content.findViewById(R.id.more_action_add);
+        View addDocCard = content.findViewById(R.id.more_action_add_doc);
         View pasteCard = content.findViewById(R.id.more_action_paste);
         ClipboardManager clipboard = (ClipboardManager)
                 getSystemService(Context.CLIPBOARD_SERVICE);
@@ -646,8 +720,15 @@ public class NotesList extends ListActivity {
         addCard.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             dialog.dismiss();
-            createNote();
+            QuickNoteSheet.show(this, getIntent().getData(), null, this::refreshNotes);
         });
+        if (addDocCard != null) {
+            addDocCard.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                dialog.dismiss();
+                startNewDocument();
+            });
+        }
         pasteCard.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             dialog.dismiss();
@@ -769,14 +850,59 @@ public class NotesList extends ListActivity {
         }
     }
 
-    /** 新建入口：右下角按钮和菜单中的“新建笔记”共用。 */
+    /** 刷新「全部 / 小记 / 文档」顶部筛选胶囊高亮态。 */
+    private void syncFilterPills() {
+        styleFilterPill(filterAllBtn, filterType == FILTER_ALL);
+        styleFilterPill(filterQuickBtn, filterType == NotePad.Notes.TYPE_QUICK_NOTE);
+        styleFilterPill(filterDocBtn, filterType == NotePad.Notes.TYPE_DOCUMENT);
+    }
+
+    private void styleFilterPill(TextView pill, boolean active) {
+        if (pill == null) {
+            return;
+        }
+        float density = getResources().getDisplayMetrics().density;
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(15 * density);
+        if (active) {
+            bg.setColor(getResources().getColor(R.color.np_accent_soft));
+            bg.setStroke(Math.max(1, Math.round(1.2f * density)),
+                    getResources().getColor(R.color.np_accent));
+            pill.setTextColor(getResources().getColor(R.color.np_accent));
+        } else {
+            bg.setColor(getResources().getColor(R.color.np_chip));
+            bg.setStroke(0, Color.TRANSPARENT);
+            pill.setTextColor(getResources().getColor(R.color.np_text_secondary));
+        }
+        pill.setBackground(bg);
+    }
+
+    /** 新建入口：按语雀双形态规范弹出「新建小记 / 新建文档」分流面板。 */
     private void createNote() {
-        /*
-         * Launches a new Activity using an Intent. The intent filter for the Activity
-         * has to have action ACTION_INSERT. No category is set, so DEFAULT is assumed.
-         * In effect, this starts the NoteEditor Activity in NotePad.
-         */
-        startActivity(new Intent(Intent.ACTION_INSERT, getIntent().getData()));
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        View content = getLayoutInflater().inflate(R.layout.dialog_create_choice, null);
+        dialog.setContentView(content);
+        dialog.setCanceledOnTouchOutside(true);
+        ThemeHelper.setupBottomSheetWindow(this, dialog, content);
+
+        content.findViewById(R.id.create_choice_quick).setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            dialog.dismiss();
+            QuickNoteSheet.show(this, getIntent().getData(), null, this::refreshNotes);
+        });
+        content.findViewById(R.id.create_choice_doc).setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            dialog.dismiss();
+            startNewDocument();
+        });
+        dialog.show();
+    }
+
+    private void startNewDocument() {
+        Intent intent = new Intent(Intent.ACTION_INSERT, getIntent().getData());
+        intent.putExtra(NotePad.Notes.EXTRA_NOTE_TYPE, NotePad.Notes.TYPE_DOCUMENT);
+        startActivity(intent);
     }
 
     private void hideKeyboard() {
@@ -826,8 +952,9 @@ public class NotesList extends ListActivity {
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        // 旋转等界面重建后恢复搜索词。
+        // 旋转等界面重建后恢复搜索词与类型筛选态。
         outState.putString(STATE_SEARCH_QUERY, searchQuery);
+        outState.putInt(STATE_FILTER_TYPE, filterType);
     }
 
     @Override
@@ -838,17 +965,28 @@ public class NotesList extends ListActivity {
     }
 
     private void refreshNotes() {
-        String selection = null;
-        String[] selectionArgs = null;
+        StringBuilder where = new StringBuilder();
+        java.util.ArrayList<String> args = new java.util.ArrayList<>();
+        if (filterType == NotePad.Notes.TYPE_QUICK_NOTE
+                || filterType == NotePad.Notes.TYPE_DOCUMENT) {
+            where.append(NotePad.Notes.COLUMN_NAME_TYPE).append(" = ?");
+            args.add(String.valueOf(filterType));
+        }
         boolean searching = !BLANK_QUERY.matcher(searchQuery).matches();
         if (searching) {
             // 先转义反斜杠，再转义 LIKE 的两个通配符；单引号由参数绑定处理。
             String keyword = searchQuery.replace("\\", "\\\\")
                     .replace("%", "\\%").replace("_", "\\_");
             String pattern = "%" + keyword + "%";
-            selection = SEARCH_SELECTION;
-            selectionArgs = new String[] { pattern, pattern };
+            if (where.length() > 0) {
+                where.append(" AND ");
+            }
+            where.append(SEARCH_SELECTION);
+            args.add(pattern);
+            args.add(pattern);
         }
+        String selection = where.length() > 0 ? where.toString() : null;
+        String[] selectionArgs = args.isEmpty() ? null : args.toArray(new String[0]);
 
         // 切换查询时复用原 URI、投影与排序，由适配器关闭旧游标。
         adapter.changeCursor(getContentResolver().query(getIntent().getData(), PROJECTION,
@@ -889,6 +1027,32 @@ public class NotesList extends ListActivity {
                         floatEmptyArt(target == 0f ? -dp(8) : 0f);
                     }
                 }).start();
+    }
+
+    /** 无标题小记保留最多 4 行分段结构并替换待办标记为 ☐ / ☑。 */
+    private String buildQuickNotePreview(String note) {
+        if (note == null || note.isEmpty()) {
+            return "";
+        }
+        String text = note.length() > PREVIEW_SOURCE_LIMIT
+                ? note.substring(0, PREVIEW_SOURCE_LIMIT) : note;
+        StringBuilder sb = new StringBuilder();
+        String[] lines = text.split("\n", 5);
+        int limit = Math.min(lines.length, 4);
+        for (int i = 0; i < limit; i++) {
+            String line = lines[i].replace("- [ ] ", "☐ ")
+                    .replace("- [x] ", "☑ ")
+                    .replace("- [X] ", "☑ ")
+                    .trim();
+            if (line.isEmpty()) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(line);
+        }
+        return sb.toString();
     }
 
     /**
@@ -1454,6 +1618,8 @@ public class NotesList extends ListActivity {
         final Uri noteUri = ContentUris.withAppendedId(getIntent().getData(), id);
         final String title = cursor.getString(COLUMN_INDEX_TITLE);
         final String note = cursor.getString(COLUMN_INDEX_NOTE);
+        final int noteType = cursor.getInt(COLUMN_INDEX_TYPE);
+        final boolean isDocument = noteType == NotePad.Notes.TYPE_DOCUMENT;
         final String modifiedLabel = cursor.isNull(COLUMN_INDEX_MODIFIED)
                 ? getString(R.string.note_modified_unknown)
                 : formatModified(cursor.getLong(COLUMN_INDEX_MODIFIED));
@@ -1468,10 +1634,15 @@ public class NotesList extends ListActivity {
         ThemeHelper.setupBottomSheetWindow(this, dialog, content);
 
         TextView heading = content.findViewById(R.id.note_action_title);
-        heading.setText(titleForConfirm(this, title));
+        String sheetHeading = title;
+        if ((sheetHeading == null || sheetHeading.trim().isEmpty()) && note != null && !note.trim().isEmpty()) {
+            sheetHeading = NoteEditor.splitTitleAndNote(note.trim())[0];
+        }
+        heading.setText(titleForConfirm(this, sheetHeading));
         TextView subtitle = content.findViewById(R.id.note_action_subtitle);
         if (subtitle != null) {
-            subtitle.setText(modifiedLabel);
+            String typeLabel = getString(isDocument ? R.string.type_document : R.string.type_quick_note);
+            subtitle.setText(typeLabel + " · " + modifiedLabel);
         }
 
         View pinCard = content.findViewById(R.id.note_action_pin);
@@ -1499,8 +1670,51 @@ public class NotesList extends ListActivity {
 
         content.findViewById(R.id.note_action_open).setOnClickListener(v -> {
             dialog.dismiss();
-            startActivity(new Intent(Intent.ACTION_EDIT, noteUri));
+            if (isDocument) {
+                startActivity(new Intent(Intent.ACTION_EDIT, noteUri));
+            } else {
+                QuickNoteSheet.show(this, getIntent().getData(), noteUri, this::refreshNotes);
+            }
         });
+        View convertRow = content.findViewById(R.id.note_action_convert);
+        if (convertRow != null) {
+            TextView convertLabel = content.findViewById(R.id.note_action_convert_label);
+            ImageView convertIcon = content.findViewById(R.id.note_action_convert_icon);
+            if (convertLabel != null) {
+                convertLabel.setText(isDocument
+                        ? R.string.action_convert_to_quick : R.string.action_convert_to_doc);
+            }
+            if (convertIcon != null) {
+                convertIcon.setImageResource(isDocument
+                        ? R.drawable.ic_np_quick_note : R.drawable.ic_np_doc_type);
+            }
+            convertRow.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                dialog.dismiss();
+                ContentValues cv = new ContentValues();
+                if (isDocument) {
+                    String combined = (title == null || title.isEmpty())
+                            ? note : NoteEditor.combineTitleAndNote(title, note);
+                    cv.put(NotePad.Notes.COLUMN_NAME_TITLE, "");
+                    cv.put(NotePad.Notes.COLUMN_NAME_NOTE, combined);
+                    cv.put(NotePad.Notes.COLUMN_NAME_TYPE, NotePad.Notes.TYPE_QUICK_NOTE);
+                    cv.put(NotePad.Notes.COLUMN_NAME_MARKDOWN, 0);
+                } else {
+                    String[] parts = QuickNoteSheet.splitQuickTextForDocument(
+                            (title == null || title.isEmpty())
+                                    ? note : NoteEditor.combineTitleAndNote(title, note), title);
+                    cv.put(NotePad.Notes.COLUMN_NAME_TITLE, parts[0]);
+                    cv.put(NotePad.Notes.COLUMN_NAME_NOTE, parts[1]);
+                    cv.put(NotePad.Notes.COLUMN_NAME_TYPE, NotePad.Notes.TYPE_DOCUMENT);
+                    cv.put(NotePad.Notes.COLUMN_NAME_MARKDOWN, 1);
+                }
+                getContentResolver().update(noteUri, cv, null, null);
+                Toast.makeText(this, isDocument
+                        ? R.string.converted_to_quick : R.string.converted_to_doc,
+                        Toast.LENGTH_SHORT).show();
+                refreshNotes();
+            });
+        }
         content.findViewById(R.id.note_action_copy).setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             ClipboardManager clipboard = (ClipboardManager)
@@ -1616,10 +1830,14 @@ public class NotesList extends ListActivity {
             // result contains the new URI
             setResult(RESULT_OK, new Intent().setData(uri));
         } else {
-
-            // Sends out an Intent to start an Activity that can handle ACTION_EDIT. The
-            // Intent's data is the note ID URI. The effect is to call NoteEdit.
-            startActivity(new Intent(Intent.ACTION_EDIT, uri));
+            // 小记弹出大圆角速记卡片；文档直接打开全屏结构化文档编辑器。
+            Cursor cursor = (Cursor) getListAdapter().getItem(position);
+            if (cursor != null
+                    && cursor.getInt(COLUMN_INDEX_TYPE) == NotePad.Notes.TYPE_QUICK_NOTE) {
+                QuickNoteSheet.show(this, getIntent().getData(), uri, this::refreshNotes);
+            } else {
+                startActivity(new Intent(Intent.ACTION_EDIT, uri));
+            }
         }
     }
 

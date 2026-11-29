@@ -25,7 +25,7 @@
         android:textSize="18sp"
         android:textStyle="bold" />
 
-    <!-- 一行两列快捷入口：新建笔记与粘贴为新笔记 -->
+    <!-- 一行三列快捷入口：新建小记、新建文档与粘贴为新笔记 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -47,7 +47,7 @@
                 android:layout_width="21dp"
                 android:layout_height="21dp"
                 android:importantForAccessibility="no"
-                android:src="@drawable/ic_np_add"
+                android:src="@drawable/ic_np_quick_note"
                 android:tint="@color/np_accent" />
 
             <TextView
@@ -55,7 +55,37 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:singleLine="true"
-                android:text="@string/menu_add"
+                android:text="@string/create_quick_title"
+                android:textColor="@color/np_text_primary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/more_action_add_doc"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_chip_interactive"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingTop="13dp"
+            android:paddingBottom="12dp">
+
+            <ImageView
+                android:layout_width="21dp"
+                android:layout_height="21dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_np_doc_type"
+                android:tint="@color/np_accent" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:singleLine="true"
+                android:text="@string/create_doc_title"
                 android:textColor="@color/np_text_primary"
                 android:textSize="13sp"
                 android:textStyle="bold" />
@@ -65,7 +95,7 @@
             android:id="@+id/more_action_paste"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
+            android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:background="@drawable/bg_chip_interactive"
             android:gravity="center"

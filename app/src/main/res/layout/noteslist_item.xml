@@ -9,46 +9,43 @@
     android:paddingTop="@dimen/np_card_gap"
     android:paddingBottom="@dimen/np_card_gap">
 
-    <LinearLayout
+    <FrameLayout
         android:id="@+id/note_card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_card"
         android:duplicateParentState="true"
         android:minHeight="?android:attr/listPreferredItemHeight"
-        android:orientation="vertical"
         android:paddingStart="@dimen/np_card_padding_h"
         android:paddingEnd="@dimen/np_card_padding_h"
         android:paddingTop="@dimen/np_card_padding_v"
         android:paddingBottom="14dp"
         android:stateListAnimator="@animator/card_press">
 
-            <!-- 标题最多两行。置顶时在右侧显示同色系书签，不挤掉时间行。 -->
-            <LinearLayout
+        <!-- 置顶书签固定锚定在卡片右上角，兼容无标题小记与有标题文档。 -->
+        <ImageView
+            android:id="@+id/note_pin"
+            android:layout_width="15dp"
+            android:layout_height="22dp"
+            android:layout_gravity="top|end"
+            android:contentDescription="@string/note_pinned"
+            android:src="@drawable/ic_np_bookmark"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <!-- 标题最多两行。置顶时在代码中预留右上角书签空位，不挤掉时间行。 -->
+            <TextView
+                android:id="@android:id/text1"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@android:id/text1"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:lineSpacingExtra="2dp"
-                    android:maxLines="2"
-                    android:textAppearance="@style/NotePad.Text.CardTitle" />
-
-                <ImageView
-                    android:id="@+id/note_pin"
-                    android:layout_width="15dp"
-                    android:layout_height="22dp"
-                    android:layout_marginStart="8dp"
-                    android:contentDescription="@string/note_pinned"
-                    android:src="@drawable/ic_np_bookmark"
-                    android:visibility="gone" />
-            </LinearLayout>
+                android:ellipsize="end"
+                android:lineSpacingExtra="2dp"
+                android:maxLines="2"
+                android:textAppearance="@style/NotePad.Text.CardTitle" />
 
             <!-- 正文摘要：去掉与标题重复的开头，搜索时从命中位置附近截取。 -->
             <TextView
@@ -147,6 +144,24 @@
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:visibility="gone" />
+
+                <!-- 文档形态标识徽标，与小记卡片一目了然区分。 -->
+                <TextView
+                    android:id="@+id/note_doc_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="24dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_count_badge"
+                    android:gravity="center"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:singleLine="true"
+                    android:text="@string/badge_document"
+                    android:textColor="@color/np_accent"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
             </LinearLayout>
-    </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
 </FrameLayout>
