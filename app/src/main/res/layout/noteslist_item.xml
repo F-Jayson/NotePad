@@ -1,97 +1,167 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Copyright (C) 2010 The Android Open Source Project
-
-     Licensed under the Apache License, Version 2.0 (the "License");
-     you may not use this file except in compliance with the License.
-     You may obtain a copy of the License at
-  
-          http://www.apache.org/licenses/LICENSE-2.0
-  
-     Unless required by applicable law or agreed to in writing, software
-     distributed under the License is distributed on an "AS IS" BASIS,
-     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-     See the License for the specific language governing permissions and
-     limitations under the License.
--->
-
-<!-- 笔记卡片：外层留出卡片间距，内层玻璃卡片通过 duplicateParentState 响应整行的按下状态。
-     标题仍使用 android.R.id.text1，适配器的列与控件映射保持不变。 -->
+<!-- 笔记卡片：左右边距与顶部搜索框严格对齐（np_page_margin），内层带置顶书签、
+     去重正文摘要，以及底部带彩色圆点的时间、待办进度与 Markdown 微徽标胶囊行。 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:paddingStart="16dp"
-    android:paddingEnd="16dp"
+    android:paddingStart="@dimen/np_page_margin"
+    android:paddingEnd="@dimen/np_page_margin"
     android:paddingTop="@dimen/np_card_gap"
     android:paddingBottom="@dimen/np_card_gap">
 
-    <LinearLayout
+    <FrameLayout
         android:id="@+id/note_card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_card"
         android:duplicateParentState="true"
         android:minHeight="?android:attr/listPreferredItemHeight"
-        android:orientation="vertical"
         android:paddingStart="@dimen/np_card_padding_h"
         android:paddingEnd="@dimen/np_card_padding_h"
         android:paddingTop="@dimen/np_card_padding_v"
         android:paddingBottom="14dp"
         android:stateListAnimator="@animator/card_press">
 
-        <!-- 标题最多两行，过长时在末尾省略，时间独占下一行，大字号下也不会被挤掉。 -->
-        <TextView
-            android:id="@android:id/text1"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:lineSpacingExtra="2dp"
-            android:maxLines="2"
-            android:textAppearance="@style/NotePad.Text.CardTitle" />
+        <!-- 置顶书签固定锚定在卡片右上角，兼容无标题小记与有标题文档。 -->
+        <ImageView
+            android:id="@+id/note_pin"
+            android:layout_width="15dp"
+            android:layout_height="22dp"
+            android:layout_gravity="top|end"
+            android:contentDescription="@string/note_pinned"
+            android:src="@drawable/ic_np_bookmark"
+            android:visibility="gone" />
 
-        <!-- 正文摘要：去掉与标题重复的开头，搜索时从命中位置附近截取。 -->
-        <TextView
-            android:id="@+id/note_preview"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:ellipsize="end"
-            android:lineSpacingExtra="3dp"
-            android:maxLines="2"
-            android:textAppearance="@style/NotePad.Text.Body" />
-
-        <!-- 修改时间胶囊：点缀圆点 + 时钟图标 + 时间。 -->
         <LinearLayout
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/bg_chip"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="8dp"
-            android:paddingEnd="10dp"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp">
+            android:orientation="vertical">
 
-            <View
-                android:id="@+id/note_accent"
-                android:layout_width="7dp"
-                android:layout_height="7dp"
-                android:background="@drawable/bg_dot" />
-
-            <ImageView
-                android:layout_width="13dp"
-                android:layout_height="13dp"
-                android:layout_marginStart="7dp"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_np_clock"
-                android:tint="@color/np_text_tertiary" />
-
+            <!-- 标题最多两行。置顶时在代码中预留右上角书签空位，不挤掉时间行。 -->
             <TextView
-                android:id="@+id/note_modified"
-                android:layout_width="wrap_content"
+                android:id="@android:id/text1"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="5dp"
-                android:textAppearance="@style/NotePad.Text.Caption" />
+                android:ellipsize="end"
+                android:lineSpacingExtra="2dp"
+                android:maxLines="2"
+                android:textAppearance="@style/NotePad.Text.CardTitle" />
+
+            <!-- 正文摘要：去掉与标题重复的开头，搜索时从命中位置附近截取。 -->
+            <TextView
+                android:id="@+id/note_preview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:ellipsize="end"
+                android:lineSpacingExtra="3dp"
+                android:maxLines="2"
+                android:textAppearance="@style/NotePad.Text.Body" />
+
+            <!-- 底部元数据胶囊行：三枚胶囊统一 24dp 高度与 12dp 圆角，顶底像素级齐平。 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="11dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="24dp"
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="10dp">
+
+                    <View
+                        android:id="@+id/note_accent"
+                        android:layout_width="6dp"
+                        android:layout_height="6dp"
+                        android:background="@drawable/bg_dot" />
+
+                    <ImageView
+                        android:layout_width="12dp"
+                        android:layout_height="12dp"
+                        android:layout_marginStart="6dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_np_clock"
+                        android:tint="@color/np_text_tertiary" />
+
+                    <TextView
+                        android:id="@+id/note_modified"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="5dp"
+                        android:singleLine="true"
+                        android:textAppearance="@style/NotePad.Text.Caption" />
+                </LinearLayout>
+
+                <!-- 笔记含待办清单项时自动浮现进度胶囊（如 1/3）。 -->
+                <LinearLayout
+                    android:id="@+id/note_task_chip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="24dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="9dp"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:id="@+id/note_task_icon"
+                        android:layout_width="12dp"
+                        android:layout_height="12dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_np_task"
+                        android:tint="@color/np_text_tertiary" />
+
+                    <TextView
+                        android:id="@+id/note_task_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:singleLine="true"
+                        android:textAppearance="@style/NotePad.Text.Caption" />
+                </LinearLayout>
+
+                <!-- 开启了 Markdown 的笔记显示克制的 MD 微标签，与前两枚胶囊等高齐平。 -->
+                <TextView
+                    android:id="@+id/note_md_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="24dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_count_badge"
+                    android:gravity="center"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:singleLine="true"
+                    android:text="MD"
+                    android:textColor="@color/np_search_mark"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <!-- 文档形态标识徽标，与小记卡片一目了然区分。 -->
+                <TextView
+                    android:id="@+id/note_doc_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="24dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_count_badge"
+                    android:gravity="center"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:singleLine="true"
+                    android:text="@string/badge_document"
+                    android:textColor="@color/np_accent"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </LinearLayout>
         </LinearLayout>
-    </LinearLayout>
+    </FrameLayout>
 </FrameLayout>

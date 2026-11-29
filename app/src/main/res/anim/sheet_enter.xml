@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 底部抽屉面板自屏幕下沿平滑滑入。 -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:anim/decelerate_interpolator">
+    <translate
+        android:duration="250"
+        android:fromYDelta="100%"
+        android:toYDelta="0%" />
+    <alpha
+        android:duration="180"
+        android:fromAlpha="0.6"
+        android:toAlpha="1.0" />
+</set>

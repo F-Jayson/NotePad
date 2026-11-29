@@ -55,8 +55,20 @@
     <string name="action_theme_light">切换到浅色模式</string>
     <string name="action_more">更多操作</string>
     <string name="menu_follow_system">外观跟随系统</string>
+    <string name="sheet_more_title">设置与工具</string>
+    <string name="theme_section_title">外观模式</string>
+    <string name="theme_mode_system">跟随系统</string>
+    <string name="theme_mode_light">浅色</string>
+    <string name="theme_mode_dark">深色</string>
+    <!-- T11 应用内语言切换入口与选项文案。 -->
+    <string name="menu_language">语言 / Language</string>
+    <string name="language_dialog_title">选择语言</string>
+    <string name="language_follow_system">跟随系统</string>
+    <string name="language_zh" translatable="false">简体中文</string>
+    <string name="language_en" translatable="false">English</string>
+    <string name="language_ja" translatable="false">日本語</string>
 
-    <!-- 列表中的修改时间，今天和昨天用相对说法，其余显示完整日期，均带时分。 -->
+    <!-- 列表中的修改时间，今天和昨天使用相对说法并随当前语言联动日期时间格式。 -->
     <string name="time_today">今天 %1$s</string>
     <string name="time_yesterday">昨天 %1$s</string>
     <string name="time_this_year">%1$d月%2$d日 %3$s</string>
@@ -130,9 +142,80 @@
     <!-- 编辑器顶栏使用固定品牌名称，纸张菜单保留中文。 -->
     <string name="editor_brand" translatable="false">NotePad</string>
     <string name="menu_paper">纸张</string>
+    <string name="menu_style">样式</string>
+    <string name="style_sheet_title">纸张与排版样式</string>
+    <string name="style_section_paper">信纸颜色</string>
+    <string name="style_section_rule">文字横线与格纹</string>
     <string name="paper_white">白纸</string>
     <string name="paper_warm">暖纸</string>
+    <string name="paper_sage">豆沙绿</string>
+    <string name="paper_sky">雾蓝</string>
+    <string name="paper_blush">樱粉</string>
+    <string name="paper_kraft">牛皮纸</string>
+    <string name="rule_solid">细实线</string>
+    <string name="rule_dashed">虚线</string>
+    <string name="rule_dotted">点线</string>
+    <string name="rule_double">双横线</string>
+    <string name="rule_margin">页边栏</string>
+    <string name="rule_grid">方格</string>
+    <string name="rule_dot_grid">点阵</string>
+    <string name="rule_none">无横线</string>
+    <!-- T13 字体、字号、字体颜色、行距与底部字数统计文案。 -->
+    <string name="style_section_font">字体风格</string>
+    <string name="style_section_size">字号大小</string>
+    <string name="style_section_ink">字体颜色</string>
+    <string name="style_section_spacing">行距</string>
+    <string name="font_sans">无衬线</string>
+    <string name="font_serif">衬线</string>
+    <string name="font_mono">等宽</string>
+    <string name="font_light">细体</string>
+    <string name="ink_auto">默认</string>
+    <string name="ink_charcoal">墨黑</string>
+    <string name="ink_navy">黛蓝</string>
+    <string name="ink_pine">松绿</string>
+    <string name="ink_caramel">焦糖</string>
+    <string name="ink_wine">酒红</string>
+    <string name="ink_plum">暮紫</string>
+    <string name="spacing_compact">紧凑</string>
+    <string name="spacing_normal">舒适</string>
+    <string name="spacing_relaxed">宽松</string>
+    <string name="editor_stats_format">%1$d 字 · %2$d 行 · %3$s</string>
+    <string name="editor_status_saved">已保存</string>
+    <string name="editor_status_unsaved">未保存</string>
+    <!-- T14 可选 Markdown 语法开关、预览/编辑切换及样式说明。 -->
+    <string name="insert_time">时间</string>
+    <string name="insert_task">待办</string>
+    <string name="insert_bullet">清单</string>
+    <string name="menu_markdown">Markdown 语法</string>
+    <string name="menu_preview">预览</string>
+    <string name="menu_edit_mode">编辑</string>
+    <string name="style_markdown_title">启用 Markdown 语法</string>
+    <string name="style_markdown_desc">开启后支持实时语法高亮、快捷格式条与阅读预览</string>
     <string name="menu_delete">删除</string>
+    <!-- T15 删除前确认，以及把标题和正文作为纯文本复制出去。 -->
+    <string name="delete_confirm_title">删除这条笔记？</string>
+    <string name="delete_confirm_message">将删除「%1$s」。此操作不能撤销。</string>
+    <string name="note_copied">已复制正文</string>
+    <!-- T17 长按操作条：置顶、取消置顶和自选色点。 -->
+    <string name="note_action_pin">置顶</string>
+    <string name="note_action_unpin">取消置顶</string>
+    <string name="note_action_color">卡片色标</string>
+    <string name="note_pinned">已置顶</string>
+    <string name="note_pin_toggled_on">已置顶该笔记</string>
+    <string name="note_pin_toggled_off">已取消置顶</string>
+    <string name="color_mint">薄荷青</string>
+    <string name="color_sky">晴空蓝</string>
+    <string name="color_lavender">雾紫</string>
+    <string name="color_peach">蜜桃粉</string>
+    <string name="color_lemon">暖柠黄</string>
+    <string name="note_tasks_progress">%1$d/%2$d</string>
+    <string name="style_tab_paper">信纸与线格</string>
+    <string name="style_tab_typography">字体与排版</string>
+    <string name="style_reset_default">恢复默认</string>
+    <string name="style_reset_done">已恢复默认排版样式</string>
+    <string name="editor_mode_writing">书写中</string>
+    <string name="editor_mode_preview">阅读预览</string>
+    <string name="button_cancel">取消</string>
     <string name="menu_open">打开</string>
     <string name="menu_revert">撤销修改</string>
     <string name="menu_copy">复制</string>
@@ -148,4 +231,45 @@
     <string name="error_title">出错了</string>
     <string name="error_message">无法载入这条笔记</string>
     <string name="nothing_to_save">没有可保存的内容</string>
+
+    <!-- T20 语雀风「小记 + 文档」双形态界面文案 -->
+    <string name="filter_all">全部</string>
+    <string name="type_quick_note">小记</string>
+    <string name="type_document">文档</string>
+    <string name="badge_document">文档</string>
+    <string name="create_sheet_title">新建</string>
+    <string name="create_quick_title">新建小记</string>
+    <string name="create_quick_desc">随手记录灵感、清单与待办</string>
+    <string name="create_doc_title">新建文档</string>
+    <string name="create_doc_desc">独立标题与正文，自动识别预览 Markdown</string>
+    <string name="quick_note_hint">记你想记...</string>
+    <string name="doc_title_hint">请输入标题</string>
+    <string name="doc_body_hint">请输入正文</string>
+    <string name="action_undo">撤销</string>
+    <string name="action_redo">重做</string>
+    <string name="action_convert_to_doc">转为文档</string>
+    <string name="action_convert_to_quick">转为小记</string>
+    <string name="converted_to_doc">已转为文档</string>
+    <string name="converted_to_quick">已转为小记</string>
+    <string name="action_fullscreen_edit">全屏编辑</string>
+    <string name="action_exit_fullscreen_sheet">收起为半屏</string>
+    <string name="doc_outline_title">文档大纲与工具</string>
+    <string name="doc_outline_empty">正文使用 # 标题 后可在此自动生成目录</string>
+    <string name="block_convert">转换</string>
+    <string name="block_cut">剪切</string>
+    <string name="block_insert_below">在下方添加</string>
+    <string name="block_indent">缩进</string>
+    <string name="block_h1">一级标题</string>
+    <string name="block_h2">二级标题</string>
+    <string name="block_h3">三级标题</string>
+    <string name="block_quote">引用块</string>
+    <string name="block_code">代码块</string>
+    <string name="block_divider">分割线</string>
+    <string name="block_plain">普通正文</string>
+    <string name="doc_insert_tool">插入元素</string>
+    <string name="doc_heading_tool">标题与排版</string>
+    <string name="doc_format_tool">行内格式</string>
+    <string name="doc_list_tool">列表</string>
+    <string name="doc_block_more">段落操作</string>
+    <string name="doc_keyboard_toggle">收起或展开键盘</string>
 </resources>

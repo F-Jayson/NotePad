@@ -79,7 +79,7 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
     /**
      * The database version
      */
-    private static final int DATABASE_VERSION = 2;
+    private static final int DATABASE_VERSION = 5;
 
     /**
      * A projection map used to select columns from the database
@@ -172,6 +172,14 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
                 NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE,
                 NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE);
 
+        // 置顶和色点。查询投影里写了这两列时才能返回。
+        sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_PINNED, NotePad.Notes.COLUMN_NAME_PINNED);
+        sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_COLOR, NotePad.Notes.COLUMN_NAME_COLOR);
+        sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_MARKDOWN,
+                NotePad.Notes.COLUMN_NAME_MARKDOWN);
+        sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_TYPE,
+                NotePad.Notes.COLUMN_NAME_TYPE);
+
         /*
          * Creates an initializes a projection map for handling Live Folders
          */
@@ -195,9 +203,12 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
    static class DatabaseHelper extends SQLiteOpenHelper {
 
        DatabaseHelper(Context context) {
+           this(context, DATABASE_NAME);
+       }
 
-           // calls the super constructor, requesting the default cursor factory.
-           super(context, DATABASE_NAME, null, DATABASE_VERSION);
+       /** 测试用独立库名，避免升级检查改到用户正在打开的 note_pad.db。 */
+       DatabaseHelper(Context context, String name) {
+           super(context, name, null, DATABASE_VERSION);
        }
 
        /**
@@ -212,29 +223,36 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
                    + NotePad.Notes.COLUMN_NAME_TITLE + " TEXT,"
                    + NotePad.Notes.COLUMN_NAME_NOTE + " TEXT,"
                    + NotePad.Notes.COLUMN_NAME_CREATE_DATE + " INTEGER,"
-                   + NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE + " INTEGER"
+                   + NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE + " INTEGER,"
+                   + NotePad.Notes.COLUMN_NAME_PINNED + " INTEGER NOT NULL DEFAULT 0,"
+                   + NotePad.Notes.COLUMN_NAME_COLOR + " TEXT,"
+                   + NotePad.Notes.COLUMN_NAME_MARKDOWN + " INTEGER NOT NULL DEFAULT 0,"
+                   + NotePad.Notes.COLUMN_NAME_TYPE + " INTEGER NOT NULL DEFAULT 0"
                    + ");");
        }
 
        /**
-        *
-        * Demonstrates that the provider must consider what happens when the
-        * underlying datastore is changed. In this sample, the database is upgraded the database
-        * by destroying the existing data.
-        * A real application should upgrade the database in place.
+        * 版本 3 增加置顶和颜色，版本 4 增加 Markdown 列，版本 5 增加笔记形态并迁入既有 Markdown 文档。全程不删表。
         */
        @Override
        public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-
-           // Logs that the database is being upgraded
-           Log.w(TAG, "Upgrading database from version " + oldVersion + " to "
-                   + newVersion + ", which will destroy all old data");
-
-           // Kills the table and existing data
-           db.execSQL("DROP TABLE IF EXISTS notes");
-
-           // Recreates the database with a new version
-           onCreate(db);
+           if (oldVersion < 3) {
+               db.execSQL("ALTER TABLE " + NotePad.Notes.TABLE_NAME + " ADD COLUMN "
+                       + NotePad.Notes.COLUMN_NAME_PINNED + " INTEGER NOT NULL DEFAULT 0");
+               db.execSQL("ALTER TABLE " + NotePad.Notes.TABLE_NAME + " ADD COLUMN "
+                       + NotePad.Notes.COLUMN_NAME_COLOR + " TEXT");
+           }
+           if (oldVersion < 4) {
+               db.execSQL("ALTER TABLE " + NotePad.Notes.TABLE_NAME + " ADD COLUMN "
+                       + NotePad.Notes.COLUMN_NAME_MARKDOWN + " INTEGER NOT NULL DEFAULT 0");
+           }
+           if (oldVersion < 5) {
+               db.execSQL("ALTER TABLE " + NotePad.Notes.TABLE_NAME + " ADD COLUMN "
+                       + NotePad.Notes.COLUMN_NAME_TYPE + " INTEGER NOT NULL DEFAULT 0");
+               db.execSQL("UPDATE " + NotePad.Notes.TABLE_NAME + " SET "
+                       + NotePad.Notes.COLUMN_NAME_TYPE + " = " + NotePad.Notes.TYPE_DOCUMENT
+                       + " WHERE " + NotePad.Notes.COLUMN_NAME_MARKDOWN + " = 1");
+           }
        }
    }
 
@@ -554,6 +572,13 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
         // If the values map doesn't contain note text, sets the value to an empty string.
         if (values.containsKey(NotePad.Notes.COLUMN_NAME_NOTE) == false) {
             values.put(NotePad.Notes.COLUMN_NAME_NOTE, "");
+        }
+
+        // 新建文档未显式传入 markdown 列时，默认开启 Markdown 语法识别与实时预览。
+        Integer noteType = values.getAsInteger(NotePad.Notes.COLUMN_NAME_TYPE);
+        if (noteType != null && noteType == NotePad.Notes.TYPE_DOCUMENT
+                && !values.containsKey(NotePad.Notes.COLUMN_NAME_MARKDOWN)) {
+            values.put(NotePad.Notes.COLUMN_NAME_MARKDOWN, 1);
         }
 
         // Opens the database object in "write" mode.

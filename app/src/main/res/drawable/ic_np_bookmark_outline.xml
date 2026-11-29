@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 纸面右上角的空心书签（未置顶态）：上沿开口贴合纸张顶边，纤细丝带感，点击即可设为置顶。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="24dp"
+    android:viewportWidth="16"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M1.5,0 V22.5 L8,17.8 L14.5,22.5 V0 H12.8 V19.3 L8,15.8 L3.2,19.3 V0 Z" />
+</vector>

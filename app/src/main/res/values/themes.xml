@@ -113,6 +113,24 @@
         <item name="android:windowExitAnimation">@anim/dialog_exit</item>
     </style>
 
+    <!-- 底部面板专属上下滑入/滑出动画，替代默认原地淡入。 -->
+    <style name="NotePad.BottomSheetAnimation" parent="@android:style/Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/sheet_enter</item>
+        <item name="android:windowExitAnimation">@anim/sheet_exit</item>
+    </style>
+
+    <!-- 小记半屏/全屏伸缩浮层：关闭 windowIsFloating 使根容器稳定占满全窗口，避免随子面板高度收缩。 -->
+    <style name="Theme.NotePad.BottomSheet" parent="Theme.NotePad">
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.32</item>
+        <item name="android:windowAnimationStyle">@style/NotePad.BottomSheetAnimation</item>
+    </style>
+
     <!-- 列表页文字样式 -->
     <style name="NotePad.Text.Overline" parent="android:TextAppearance">
         <item name="android:textSize">@dimen/np_text_overline</item>

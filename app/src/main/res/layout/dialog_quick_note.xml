@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 语雀风「小记」默认半屏速记面板，顶部支持手动上滑展开为全屏；按钮均去掉外边框与底色填充。 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/quick_scrim_container"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:id="@+id/quick_sheet_root"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:clickable="true"
+        android:focusable="false"
+        android:orientation="vertical">
+
+        <!-- 顶部拖拽横条区：支持手指上滑平滑展开全屏、下滑收起或关闭，轻点可直接切换全屏/半屏。 -->
+        <FrameLayout
+            android:id="@+id/quick_drag_handle_zone"
+            android:layout_width="match_parent"
+            android:layout_height="26dp"
+            android:contentDescription="@string/action_fullscreen_edit">
+
+            <View
+                android:id="@+id/quick_drag_handle"
+                android:layout_width="38dp"
+                android:layout_height="4dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_drag_handle" />
+        </FrameLayout>
+
+        <!-- 顶部操作栏：关闭、撤销、重做、更多（中间留白区同样支持上滑手势）。 -->
+        <LinearLayout
+            android:id="@+id/quick_top_bar"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp">
+
+            <ImageButton
+                android:id="@+id/quick_btn_close"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_toolbar_item_flat"
+                android:contentDescription="@string/button_cancel"
+                android:focusable="false"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_np_close"
+                android:tint="@color/np_text_secondary" />
+
+            <View
+                android:id="@+id/quick_top_spacer"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
+
+            <ImageButton
+                android:id="@+id/quick_btn_undo"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_toolbar_item_flat"
+                android:contentDescription="@string/action_undo"
+                android:focusable="false"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_np_undo_step"
+                android:tint="@color/np_text_primary" />
+
+            <ImageButton
+                android:id="@+id/quick_btn_redo"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="2dp"
+                android:background="@drawable/bg_toolbar_item_flat"
+                android:contentDescription="@string/action_redo"
+                android:focusable="false"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_np_redo_step"
+                android:tint="@color/np_text_primary" />
+
+            <ImageButton
+                android:id="@+id/quick_btn_more"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="2dp"
+                android:background="@drawable/bg_toolbar_item_flat"
+                android:contentDescription="@string/action_more"
+                android:focusable="false"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_np_more"
+                android:tint="@color/np_text_primary" />
+        </LinearLayout>
+
+        <!-- 小记正文输入区：随半屏/全屏高度伸缩撑满，无标题、可选信纸横线。 -->
+        <ScrollView
+            android:id="@+id/quick_scroll_view"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:fillViewport="true"
+            android:scrollbars="vertical">
+
+            <view
+                class="com.example.android.notepad.NoteEditor$LinedEditText"
+                android:id="@+id/quick_edit_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@android:color/transparent"
+                android:gravity="top|start"
+                android:hint="@string/quick_note_hint"
+                android:imeOptions="flagNoExtractUi"
+                android:inputType="textCapSentences|textMultiLine"
+                android:lineSpacingExtra="6sp"
+                android:paddingStart="20dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="14dp"
+                android:textColor="@color/np_text_primary"
+                android:textColorHint="@color/np_text_tertiary"
+                android:textSize="16sp" />
+        </ScrollView>
+
+        <!-- 点按 🏷️ 展开的卡片色标圆点区 -->
+        <LinearLayout
+            android:id="@+id/quick_color_strip"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="20dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="8dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="12dp"
+                android:text="@string/note_action_color"
+                android:textColor="@color/np_text_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/quick_color_row"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal" />
+        </LinearLayout>
+
+        <View
+            android:id="@+id/quick_bottom_divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/np_hairline" />
+
+        <!-- 底部贴键盘工具栏：无边缘无底色按钮（⊕ 插入时间、Aa 切换纸格、🏷️ 色标、☰ 圆点清单、☑ 待办、⌨ 键盘、完成） -->
+        <LinearLayout
+            android:id="@+id/quick_bottom_bar"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingEnd="14dp">
+
+            <ImageButton
+                android:id="@+id/quick_tool_time"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="@drawable/bg_toolbar_item_flat"
+                android:contentDescription="@string/insert_time"
+                android:focusable="false"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_np_circle_plus"
+                android:tint="@color/np_accent" />
+
+            <TextView
+                android:id="@+id/quick_tool_style"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="@drawable/bg_toolbar_item_flat"
+                android:contentDescription="@string/menu_style"
+                android:focusable="false"
+                android:gravity="center"
+                android:text="Aa"
+                android:textColor="@color/np_text_primary"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/quick_tool_color"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="@drawable/bg_toolbar_item_flat"
+                android:contentDescription="@string/note_action_color"
+                android:focusable="false"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_np_tag"
+                android:tint="@color/np_text_primary" />
+
+            <ImageButton
+                android:id="@+id/quick_tool_bullet"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="@drawable/bg_toolbar_item_flat"
+                android:contentDescription="@string/insert_bullet"
+                android:focusable="false"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_np_list"
+                android:tint="@color/np_text_primary" />
+
+            <ImageButton
+                android:id="@+id/quick_tool_task"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="@drawable/bg_toolbar_item_flat"
+                android:contentDescription="@string/insert_task"
+                android:focusable="false"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_np_task"
+                android:tint="@color/np_text_primary" />
+
+            <ImageButton
+                android:id="@+id/quick_tool_keyboard"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="@drawable/bg_toolbar_item_flat"
+                android:contentDescription="@string/doc_keyboard_toggle"
+                android:focusable="false"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_np_keyboard"
+                android:tint="@color/np_text_primary" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/quick_btn_submit"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:gravity="center"
+                android:minWidth="64dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:singleLine="true"
+                android:text="@string/button_ok"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 顶部圆形玻璃按钮。 -->
+<!-- 顶部圆形按钮底形：采用与下方卡片一致的 np_glass 表面，深色模式下清透自然。 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-    <solid android:color="@color/np_field" />
+    <solid android:color="@color/np_glass" />
     <stroke android:width="1dp" android:color="@color/np_glass_stroke" />
 </shape>

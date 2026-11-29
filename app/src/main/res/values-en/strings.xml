@@ -1,0 +1,242 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- T11 英文界面资源，供应用内切换至 English 或跟随英文系统时使用。 -->
+<resources>
+    <string name="app_name">NotePad</string>
+    <string name="live_folder_name">Notes</string>
+
+    <string name="title_edit_title">Edit title</string>
+    <string name="title_create">New note</string>
+    <string name="title_edit">%1$s</string>
+    <string name="title_notes_list">Notes</string>
+    <string name="note_untitled">Untitled</string>
+    <string name="editor_inline_title_hint">First line for title, new line for note</string>
+    <string name="note_modified_unknown">Unknown time</string>
+
+    <string name="menu_search">Search notes</string>
+    <string name="search_hint">Search titles or notes</string>
+    <string name="search_no_results">No matching notes</string>
+    <string name="search_no_results_detail">No title or body contains “%1$s”. Try another keyword.</string>
+    <string name="notes_empty">No notes yet</string>
+    <string name="notes_empty_detail">Tap + below to jot down your first thought</string>
+    <string name="search_clear">Clear search</string>
+
+    <string name="header_date">%3$s, %1$d/%2$d</string>
+    <string-array name="weekdays">
+        <item>Sun</item>
+        <item>Mon</item>
+        <item>Tue</item>
+        <item>Wed</item>
+        <item>Thu</item>
+        <item>Fri</item>
+        <item>Sat</item>
+    </string-array>
+    <string name="header_count">%1$d notes</string>
+    <string name="header_count_search">%1$d found</string>
+    <string name="action_theme_dark">Switch to dark mode</string>
+    <string name="action_theme_light">Switch to light mode</string>
+    <string name="action_more">More options</string>
+    <string name="menu_follow_system">Follow system theme</string>
+    <string name="sheet_more_title">Tools &amp; Settings</string>
+    <string name="theme_section_title">Appearance</string>
+    <string name="theme_mode_system">System</string>
+    <string name="theme_mode_light">Light</string>
+    <string name="theme_mode_dark">Dark</string>
+    <string name="menu_language">Language</string>
+    <string name="language_dialog_title">Choose language</string>
+    <string name="language_follow_system">Follow system</string>
+
+    <string name="time_today">Today, %1$s</string>
+    <string name="time_yesterday">Yesterday, %1$s</string>
+    <string name="time_this_year">%1$d/%2$d %3$s</string>
+    <string name="time_full">%1$d/%2$d/%3$d %4$s</string>
+
+    <string name="menu_add">New note</string>
+    <string name="menu_save">Save</string>
+    <string name="menu_paper">Paper</string>
+    <string name="menu_style">Style</string>
+    <string name="style_sheet_title">Paper &amp; Layout Style</string>
+    <string name="style_section_paper">Paper color</string>
+    <string name="style_section_rule">Lines &amp; grid</string>
+    <string name="paper_white">White</string>
+    <string name="paper_warm">Warm</string>
+    <string name="paper_sage">Sage</string>
+    <string name="paper_sky">Sky</string>
+    <string name="paper_blush">Blush</string>
+    <string name="paper_kraft">Kraft</string>
+    <string name="rule_solid">Solid</string>
+    <string name="rule_dashed">Dashed</string>
+    <string name="rule_dotted">Dotted</string>
+    <string name="rule_double">Double</string>
+    <string name="rule_margin">Margin</string>
+    <string name="rule_grid">Grid</string>
+    <string name="rule_dot_grid">Dots</string>
+    <string name="rule_none">Blank</string>
+    <string name="style_section_font">Font family</string>
+    <string name="style_section_size">Font size</string>
+    <string name="style_section_ink">Text color</string>
+    <string name="style_section_spacing">Line spacing</string>
+    <string name="font_sans">Sans</string>
+    <string name="font_serif">Serif</string>
+    <string name="font_mono">Mono</string>
+    <string name="font_light">Light</string>
+    <string name="ink_auto">Auto</string>
+    <string name="ink_charcoal">Ink</string>
+    <string name="ink_navy">Navy</string>
+    <string name="ink_pine">Pine</string>
+    <string name="ink_caramel">Brown</string>
+    <string name="ink_wine">Wine</string>
+    <string name="ink_plum">Plum</string>
+    <string name="spacing_compact">Compact</string>
+    <string name="spacing_normal">Normal</string>
+    <string name="spacing_relaxed">Relaxed</string>
+    <string name="editor_stats_format">%1$d chars · %2$d lines · %3$s</string>
+    <string name="editor_status_saved">Saved</string>
+    <string name="editor_status_unsaved">Unsaved</string>
+    <string name="insert_time">Time</string>
+    <string name="insert_task">Task</string>
+    <string name="insert_bullet">List</string>
+    <string name="menu_markdown">Markdown syntax</string>
+    <string name="menu_preview">Preview</string>
+    <string name="menu_edit_mode">Edit</string>
+    <string name="style_markdown_title">Enable Markdown syntax</string>
+    <string name="style_markdown_desc">Live syntax styling, formatting bar, and reading preview</string>
+    <string name="menu_delete">Delete</string>
+    <string name="delete_confirm_title">Delete this note?</string>
+    <string name="delete_confirm_message">“%1$s” will be deleted. This cannot be undone.</string>
+    <string name="note_copied">Note copied</string>
+    <string name="note_action_pin">Pin</string>
+    <string name="note_action_unpin">Unpin</string>
+    <string name="note_action_color">Card accent</string>
+    <string name="note_pinned">Pinned</string>
+    <string name="note_pin_toggled_on">Note pinned</string>
+    <string name="note_pin_toggled_off">Note unpinned</string>
+    <string name="color_mint">Mint</string>
+    <string name="color_sky">Sky</string>
+    <string name="color_lavender">Lavender</string>
+    <string name="color_peach">Peach</string>
+    <string name="color_lemon">Lemon</string>
+    <string name="note_tasks_progress">%1$d/%2$d</string>
+    <string name="style_tab_paper">Paper &amp; Grid</string>
+    <string name="style_tab_typography">Font &amp; Ink</string>
+    <string name="style_reset_default">Reset</string>
+    <string name="style_reset_done">Style reset to default</string>
+    <string name="editor_mode_writing">Writing</string>
+    <string name="editor_mode_preview">Preview</string>
+    <string name="button_cancel">Cancel</string>
+    <string name="menu_open">Open</string>
+    <string name="menu_revert">Revert changes</string>
+    <string name="menu_copy">Copy</string>
+    <string name="menu_paste">Paste as new note</string>
+
+    <string name="button_ok">Done</string>
+    <string name="text_title">Title</string>
+    <string name="title_editor_hint">Give this note a title</string>
+
+    <string name="resolve_edit">Edit note</string>
+    <string name="resolve_title">Edit title</string>
+
+    <string name="error_title">Error</string>
+    <string name="error_message">Unable to load this note</string>
+    <string name="nothing_to_save">Nothing to save</string>
+
+    <string name="filter_all">All</string>
+    <string name="type_quick_note">Quick Note</string>
+    <string name="type_document">Document</string>
+    <string name="badge_document">Doc</string>
+    <string name="create_sheet_title">Create</string>
+    <string name="create_quick_title">New Quick Note</string>
+    <string name="create_quick_desc">Jot thoughts, lists, and tasks</string>
+    <string name="create_doc_title">New Document</string>
+    <string name="create_doc_desc">Title + body with live Markdown preview</string>
+    <string name="quick_note_hint">Jot something down...</string>
+    <string name="doc_title_hint">Enter title</string>
+    <string name="doc_body_hint">Enter text</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_redo">Redo</string>
+    <string name="action_convert_to_doc">Convert to Document</string>
+    <string name="action_convert_to_quick">Convert to Quick Note</string>
+    <string name="converted_to_doc">Converted to Document</string>
+    <string name="converted_to_quick">Converted to Quick Note</string>
+    <string name="action_fullscreen_edit">Fullscreen</string>
+    <string name="action_exit_fullscreen_sheet">Half-screen</string>
+    <string name="doc_outline_title">Outline &amp; Tools</string>
+    <string name="doc_outline_empty">Add # headings in body to build an outline</string>
+    <string name="block_convert">Convert</string>
+    <string name="block_cut">Cut</string>
+    <string name="block_insert_below">Add below</string>
+    <string name="block_indent">Indent</string>
+    <string name="block_h1">Heading 1</string>
+    <string name="block_h2">Heading 2</string>
+    <string name="block_h3">Heading 3</string>
+    <string name="block_quote">Quote</string>
+    <string name="block_code">Code block</string>
+    <string name="block_divider">Divider</string>
+    <string name="block_plain">Body text</string>
+    <string name="doc_insert_tool">Insert</string>
+    <string name="doc_heading_tool">Heading &amp; Style</string>
+    <string name="doc_format_tool">Format</string>
+    <string name="doc_list_tool">List</string>
+    <string name="doc_block_more">Block actions</string>
+    <string name="doc_keyboard_toggle">Toggle keyboard</string>
+
+    <!-- Single-note TXT export strings -->
+    <string name="menu_export">Export as Text</string>
+    <string name="export_default_filename">note</string>
+    <string name="export_success">Note exported</string>
+    <string name="export_cancelled">Export cancelled</string>
+    <string name="export_failed">Failed to export note</string>
+    <string name="export_no_picker">No file picker available</string>
+
+    <!-- WebDAV cloud backup & restore strings -->
+    <string name="action_back">Back</string>
+    <string name="menu_cloud_backup">Cloud Backup &amp; Restore</string>
+    <string name="title_cloud_backup">Cloud Backup &amp; Restore</string>
+    <string name="cloud_backup_intro">Use HTTPS WebDAV to read and write notepad-backup.json under the target folder. Backup replaces the remote snapshot; restore keeps local notes and only adds missing ones.</string>
+    <string name="cloud_backup_url_label">WebDAV Folder URL (HTTPS)</string>
+    <string name="cloud_backup_url_hint">e.g. https://dav.example.com/dav/NotePad/</string>
+    <string name="cloud_backup_username_label">Account</string>
+    <string name="cloud_backup_username_hint">Enter cloud account or email</string>
+    <string name="cloud_backup_password_label">App Password</string>
+    <string name="cloud_backup_password_hint">Enter app-specific password</string>
+    <string name="cloud_backup_password_note">Folder URL and account are stored locally; the app password stays in memory for this session only.</string>
+    <string name="cloud_backup_action">Back up to Cloud</string>
+    <string name="cloud_backup_status_idle">Configure above, then tap Back up to Cloud or Restore from Cloud.</string>
+    <string name="cloud_backup_status_preparing">Reading all notes…</string>
+    <string name="cloud_backup_status_in_progress">Cloud transfer in progress…</string>
+    <string name="cloud_backup_status_uploading">Uploading %1$d notes to cloud…</string>
+    <string name="cloud_backup_status_cancelled">Cloud backup cancelled</string>
+    <string name="cloud_backup_confirm_title">Confirm Cloud Backup</string>
+    <string name="cloud_backup_confirm_message">Back up all %1$d notes and replace %2$s in the remote folder. Continue?</string>
+    <string name="cloud_backup_confirm_empty">You have 0 notes. Continuing will upload an empty snapshot replacing %1$s. Continue?</string>
+    <string name="cloud_backup_confirm_positive">Start Backup</string>
+    <string name="cloud_backup_confirm_cancel">Cancel</string>
+    <string name="cloud_backup_success_created">Cloud backup succeeded: uploaded %1$d notes (created %2$s)</string>
+    <string name="cloud_backup_success_updated">Cloud backup succeeded: uploaded %1$d notes (updated %2$s)</string>
+    <string name="cloud_backup_error_invalid_url">Backup failed: enter a valid HTTPS folder URL</string>
+    <string name="cloud_backup_error_empty_username">Backup failed: enter your account</string>
+    <string name="cloud_backup_error_empty_password">Backup failed: enter your app password</string>
+    <string name="cloud_backup_error_read_notes">Backup failed: unable to read local notes</string>
+    <string name="cloud_backup_error_auth">Backup failed: invalid credentials or insufficient permission</string>
+    <string name="cloud_backup_error_directory">Backup failed: remote folder does not exist or is unavailable</string>
+    <string name="cloud_backup_error_network">Backup failed: network connection failed or timed out</string>
+    <string name="cloud_backup_error_server">Backup failed: server returned HTTP %1$d</string>
+
+    <string name="cloud_restore_action">Restore from Cloud</string>
+    <string name="cloud_restore_status_downloading">Downloading and verifying %1$s…</string>
+    <string name="cloud_restore_status_writing">Writing missing notes locally…</string>
+    <string name="cloud_restore_status_cancelled">Cloud restore cancelled; local notes unchanged</string>
+    <string name="cloud_restore_confirm_title">Confirm Cloud Restore</string>
+    <string name="cloud_restore_confirm_message">Remote backup has %1$d notes. Existing local notes will be preserved and only missing notes added. Continue?</string>
+    <string name="cloud_restore_confirm_empty">Remote backup has 0 notes. All local notes will be kept and none added. Continue?</string>
+    <string name="cloud_restore_confirm_positive">Start Restore</string>
+    <string name="cloud_restore_success_added">Cloud restore complete: added %1$d missing notes, skipped %2$d existing</string>
+    <string name="cloud_restore_success_none">Cloud restore complete: verified %1$d records, added 0</string>
+    <string name="cloud_restore_error_not_found">Restore failed: %1$s not found in remote folder</string>
+    <string name="cloud_restore_error_auth">Restore failed: invalid credentials or insufficient permission</string>
+    <string name="cloud_restore_error_directory">Restore failed: remote folder unavailable</string>
+    <string name="cloud_restore_error_network">Restore failed: network connection failed or timed out</string>
+    <string name="cloud_restore_error_server">Restore failed: server returned HTTP %1$d</string>
+    <string name="cloud_restore_error_unsupported_version">Restore failed: unsupported backup version; local notes unchanged</string>
+    <string name="cloud_restore_error_invalid_format">Restore failed: corrupted or invalid backup format; local notes unchanged</string>
+    <string name="cloud_restore_error_write_failed">Restore failed: database write rolled back; local notes remain intact</string>
+</resources>

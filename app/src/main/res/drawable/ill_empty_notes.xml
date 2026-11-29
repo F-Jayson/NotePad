@@ -1,26 +1,73 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 浅色模式。 空笔记本插画：两张错落的便签、一支笔和闪光点。 -->
+<!-- 浅色模式空笔记本插画（青瓷手账配色）：柔和青瓷光晕、暖纸后页、主信笺、青瓷书签与钢笔。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="200dp" android:height="170dp"
-    android:viewportWidth="200" android:viewportHeight="170">
-    <path android:fillColor="#3352B8F0" android:pathData="M100,90m-72,0a72,72 0 1,1 144,0a72,72 0 1,1 -144,0" />
-    <group android:rotation="-10" android:pivotX="100" android:pivotY="90">
-        <path android:fillColor="#FFC3B8FA" android:pathData="M76,34 H128 A14,14 0 0 1 142,48 V132 A14,14 0 0 1 128,146 H76 A14,14 0 0 1 62,132 V48 A14,14 0 0 1 76,34 Z" />
+    android:width="200dp"
+    android:height="170dp"
+    android:viewportWidth="200"
+    android:viewportHeight="170">
+    <!-- 柔和青瓷光晕底圆 -->
+    <path
+        android:fillColor="#1F0F9D84"
+        android:pathData="M100,90m-70,0a70,70 0 1,1 140,0a70,70 0 1,1 -140,0" />
+    <!-- 后方暖纸信笺 -->
+    <group
+        android:pivotX="100"
+        android:pivotY="90"
+        android:rotation="-9">
+        <path
+            android:fillColor="#FFEAE3D5"
+            android:pathData="M74,34 H126 A14,14 0 0 1 140,48 V130 A14,14 0 0 1 126,144 H74 A14,14 0 0 1 60,130 V48 A14,14 0 0 1 74,34 Z" />
     </group>
-    <group android:rotation="5" android:pivotX="100" android:pivotY="90">
-        <path android:fillColor="#FFFFFFFF" android:pathData="M70,30 H126 A14,14 0 0 1 140,44 V128 A14,14 0 0 1 126,142 H70 A14,14 0 0 1 56,128 V44 A14,14 0 0 1 70,30 Z" />
-        <path android:fillColor="#FF2EC4A0" android:pathData="M74,50 H108 A4,4 0 0 1 112,54 V54 A4,4 0 0 1 108,58 H74 A4,4 0 0 1 70,54 V54 A4,4 0 0 1 74,50 Z" />
-        <path android:fillColor="#FFDCEBE8" android:pathData="M72.5,70 H123.5 A2.5,2.5 0 0 1 126,72.5 V72.5 A2.5,2.5 0 0 1 123.5,75 H72.5 A2.5,2.5 0 0 1 70,72.5 V72.5 A2.5,2.5 0 0 1 72.5,70 Z" />
-        <path android:fillColor="#FFDCEBE8" android:pathData="M72.5,85 H119.5 A2.5,2.5 0 0 1 122,87.5 V87.5 A2.5,2.5 0 0 1 119.5,90 H72.5 A2.5,2.5 0 0 1 70,87.5 V87.5 A2.5,2.5 0 0 1 72.5,85 Z" />
-        <path android:fillColor="#FFDCEBE8" android:pathData="M72.5,100 H123.5 A2.5,2.5 0 0 1 126,102.5 V102.5 A2.5,2.5 0 0 1 123.5,105 H72.5 A2.5,2.5 0 0 1 70,102.5 V102.5 A2.5,2.5 0 0 1 72.5,100 Z" />
-        <path android:fillColor="#FFDCEBE8" android:pathData="M72.5,115 H101.5 A2.5,2.5 0 0 1 104,117.5 V117.5 A2.5,2.5 0 0 1 101.5,120 H72.5 A2.5,2.5 0 0 1 70,117.5 V117.5 A2.5,2.5 0 0 1 72.5,115 Z" />
+    <!-- 前方洁白信笺 -->
+    <group
+        android:pivotX="100"
+        android:pivotY="90"
+        android:rotation="5">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M68,30 H124 A14,14 0 0 1 138,44 V128 A14,14 0 0 1 124,142 H68 A14,14 0 0 1 54,128 V44 A14,14 0 0 1 68,30 Z"
+            android:strokeColor="#FFD9E4E1"
+            android:strokeWidth="1.5" />
+        <!-- 标题胶囊与横线 -->
+        <path
+            android:fillColor="#FF0F9D84"
+            android:pathData="M72,50 H106 A4,4 0 0 1 110,54 V54 A4,4 0 0 1 106,58 H72 A4,4 0 0 1 68,54 V54 A4,4 0 0 1 72,50 Z" />
+        <path
+            android:fillColor="#FFE2EBE8"
+            android:pathData="M70.5,70 H121.5 A2.5,2.5 0 0 1 124,72.5 V72.5 A2.5,2.5 0 0 1 121.5,75 H70.5 A2.5,2.5 0 0 1 68,72.5 V72.5 A2.5,2.5 0 0 1 70.5,70 Z" />
+        <path
+            android:fillColor="#FFE2EBE8"
+            android:pathData="M70.5,85 H117.5 A2.5,2.5 0 0 1 120,87.5 V87.5 A2.5,2.5 0 0 1 117.5,90 H70.5 A2.5,2.5 0 0 1 68,87.5 V87.5 A2.5,2.5 0 0 1 70.5,85 Z" />
+        <path
+            android:fillColor="#FFE2EBE8"
+            android:pathData="M70.5,100 H121.5 A2.5,2.5 0 0 1 124,102.5 V102.5 A2.5,2.5 0 0 1 121.5,105 H70.5 A2.5,2.5 0 0 1 68,102.5 V102.5 A2.5,2.5 0 0 1 70.5,100 Z" />
+        <path
+            android:fillColor="#FFE2EBE8"
+            android:pathData="M70.5,115 H99.5 A2.5,2.5 0 0 1 102,117.5 V117.5 A2.5,2.5 0 0 1 99.5,120 H70.5 A2.5,2.5 0 0 1 68,117.5 V117.5 A2.5,2.5 0 0 1 70.5,115 Z" />
     </group>
-    <group android:rotation="35" android:pivotX="150" android:pivotY="100">
-        <path android:fillColor="#FF4AA3F5" android:pathData="M148,56 H152 A4,4 0 0 1 156,60 V118 A4,4 0 0 1 152,122 H148 A4,4 0 0 1 144,118 V60 A4,4 0 0 1 148,56 Z" />
-        <path android:fillColor="#FFFF9C78" android:pathData="M148,56 H152 A4,4 0 0 1 156,60 V62 A4,4 0 0 1 152,66 H148 A4,4 0 0 1 144,62 V60 A4,4 0 0 1 148,56 Z" />
-        <path android:fillColor="#FFF2BE3A" android:pathData="M144,122 L156,122 L150,136 Z" />
+    <!-- 青瓷绿手账笔 -->
+    <group
+        android:pivotX="150"
+        android:pivotY="100"
+        android:rotation="35">
+        <path
+            android:fillColor="#FF0F9D84"
+            android:pathData="M148,56 H152 A4,4 0 0 1 156,60 V118 A4,4 0 0 1 152,122 H148 A4,4 0 0 1 144,118 V60 A4,4 0 0 1 148,56 Z" />
+        <path
+            android:fillColor="#FFE0A83B"
+            android:pathData="M148,56 H152 A4,4 0 0 1 156,60 V63 A4,4 0 0 1 152,67 H148 A4,4 0 0 1 144,63 V60 A4,4 0 0 1 148,56 Z" />
+        <path
+            android:fillColor="#FFD8AE6B"
+            android:pathData="M144,122 L156,122 L150,136 Z" />
     </group>
-    <path android:fillColor="#FF2EC4A0" android:pathData="M38,35 Q38,44 47,44 Q38,44 38,53 Q38,44 29,44 Q38,44 38,35 Z" />
-    <path android:fillColor="#FFF2BE3A" android:pathData="M168,29 Q168,36 175,36 Q168,36 168,43 Q168,36 161,36 Q168,36 168,29 Z" />
-    <path android:fillColor="#FF9A8CF5" android:pathData="M30,118 Q30,124 36,124 Q30,124 30,130 Q30,124 24,124 Q30,124 30,118 Z" />
+    <!-- 青瓷与暖琥珀星点 -->
+    <path
+        android:fillColor="#FF0F9D84"
+        android:pathData="M38,37 Q38,45 46,45 Q38,45 38,53 Q38,45 30,45 Q38,45 38,37 Z" />
+    <path
+        android:fillColor="#FFE0A83B"
+        android:pathData="M167,31 Q167,37 173,37 Q167,37 167,43 Q167,37 161,37 Q167,37 167,31 Z" />
+    <path
+        android:fillColor="#FF6AB5A8"
+        android:pathData="M31,118 Q31,123 36,123 Q31,123 31,128 Q31,123 26,123 Q31,123 31,118 Z" />
 </vector>

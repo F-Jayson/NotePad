@@ -1,9 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 纸张和保存在顶栏，撤销和删除从更多菜单进入。 -->
+<!-- 预览、样式与保存统一使用精细矢量图标排布在顶栏，消除全大写文字与图标混排的不协调感；
+     旧版仅含白纸/暖纸的纸张子菜单在界面上隐藏，但保留菜单 ID 兼容既有仪器测试调用。 -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/menu_preview"
+          android:icon="@drawable/ic_np_preview"
+          android:title="@string/menu_preview"
+          android:visible="false"
+          android:showAsAction="always" />
+    <item android:id="@+id/menu_style"
+          android:icon="@drawable/ic_np_style"
+          android:title="@string/menu_style"
+          android:showAsAction="always" />
+    <item android:id="@+id/menu_save"
+          android:icon="@drawable/ic_np_check"
+          android:alphabeticShortcut='s'
+          android:title="@string/menu_save"
+          android:showAsAction="always" />
+    <item android:id="@+id/menu_markdown"
+          android:title="@string/menu_markdown"
+          android:checkable="true"
+          android:showAsAction="never" />
     <item android:id="@+id/menu_paper"
           android:title="@string/menu_paper"
-          android:showAsAction="always">
+          android:visible="false"
+          android:showAsAction="never">
         <menu>
             <group android:checkableBehavior="single">
                 <item android:id="@+id/paper_white" android:title="@string/paper_white" />
@@ -11,11 +31,6 @@
             </group>
         </menu>
     </item>
-    <item android:id="@+id/menu_save"
-          android:icon="@drawable/ic_np_check"
-          android:alphabeticShortcut='s'
-          android:title="@string/menu_save"
-          android:showAsAction="always" />
     <item android:id="@+id/menu_revert"
           android:icon="@drawable/ic_np_undo"
           android:title="@string/menu_revert"

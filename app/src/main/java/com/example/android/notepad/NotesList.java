@@ -25,17 +25,21 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
+import android.app.AlertDialog;
+import android.app.Dialog;
 import android.app.ListActivity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipboardManager;
 import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.ContentUris;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
-import android.content.res.TypedArray;
 import android.database.Cursor;
+import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -51,11 +55,15 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
 import android.util.Log;
 import android.view.ContextMenu;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.view.ContextMenu.ContextMenuInfo;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
@@ -63,6 +71,8 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.AbsListView;
 import android.widget.AdapterView;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ImageView;
@@ -98,6 +108,10 @@ public class NotesList extends ListActivity {
             NotePad.Notes.COLUMN_NAME_TITLE, // 1
             NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, // 追加时间列，保留标题列的索引。
             NotePad.Notes.COLUMN_NAME_NOTE, // T04 追加正文列，用于卡片中的正文摘要。
+            NotePad.Notes.COLUMN_NAME_PINNED,
+            NotePad.Notes.COLUMN_NAME_COLOR,
+            NotePad.Notes.COLUMN_NAME_MARKDOWN,
+            NotePad.Notes.COLUMN_NAME_TYPE,
     };
 
     /** 行 ID 所在列，用于给卡片分配点缀色。 */
@@ -106,6 +120,22 @@ public class NotesList extends ListActivity {
     /** The index of the title column */
     private static final int COLUMN_INDEX_TITLE = 1;
 
+    /** 修改时间列，与 {@link #PROJECTION} 顺序一致。 */
+    private static final int COLUMN_INDEX_MODIFIED = 2;
+
+    /** 正文列，与 {@link #PROJECTION} 的顺序一致，供复制纯文本使用。 */
+    private static final int COLUMN_INDEX_NOTE = 3;
+
+    private static final int COLUMN_INDEX_PINNED = 4;
+    private static final int COLUMN_INDEX_COLOR = 5;
+    private static final int COLUMN_INDEX_MARKDOWN = 6;
+    private static final int COLUMN_INDEX_TYPE = 7;
+
+    /** 用户可选的卡片色点，顺序与颜色资源一一对应。 */
+    static final String[] NOTE_COLOR_KEYS = {
+            "mint", "sky", "lavender", "peach", "lemon"
+    };
+
     // 使用参数绑定传递搜索词，两个 LIKE 条件共同作用于当前 URI 的结果。
     private static final String SEARCH_SELECTION =
             "(" + NotePad.Notes.COLUMN_NAME_TITLE + " LIKE ? ESCAPE '\\' OR "
@@ -113,6 +143,8 @@ public class NotesList extends ListActivity {
     // 将全角空格等 Unicode 分隔符也视为纯空白输入。
     private static final Pattern BLANK_QUERY = Pattern.compile("[\\s\\p{Z}]*");
     private static final String STATE_SEARCH_QUERY = "searchQuery";
+    private static final String STATE_FILTER_TYPE = "filterType";
+    private static final int FILTER_ALL = -1;
     // 导出单条笔记的系统文件创建器请求码与状态恢复键。
     private static final int REQUEST_CODE_EXPORT_NOTE = 1001;
     private static final String STATE_PENDING_EXPORT_URI = "pendingExportUri";
@@ -128,11 +160,17 @@ public class NotesList extends ListActivity {
     // 适配器持有当前查询游标，关键词在打开编辑器和重建列表时保留。
     private SimpleCursorAdapter adapter;
     private String searchQuery = "";
+    private int filterType = FILTER_ALL;
     // 暂存等待系统文件选择器返回的待导出笔记 URI，避免同名笔记混淆。
     private Uri pendingExportUri;
 
-    // T04 新增的界面控件：顶部栏、搜索框、空状态与新建按钮。
+    // T04/T20 新增的界面控件：顶部栏、筛选胶囊、滚动遮罩背景、搜索框、空状态与新建按钮。
     private View header;
+    private TextView filterAllBtn;
+    private TextView filterQuickBtn;
+    private TextView filterDocBtn;
+    private android.graphics.drawable.Drawable headerScrimBg;
+    private ImageView searchIcon;
     private TextView countView;
     private EditText searchInput;
     private ImageButton searchClear;
@@ -145,7 +183,6 @@ public class NotesList extends ListActivity {
     private TextView emptyDetail;
 
     // 卡片点缀色与搜索高亮颜色，随深浅模式从资源读取。
-    private int[] tagColors;
     private int highlightColor;
     private int markColor;
 
@@ -155,10 +192,11 @@ public class NotesList extends ListActivity {
     private int fabBaseMargin;
     private int systemBottomInset;
 
-    // 记录上一次滚动位置，判断上滑隐藏、下滑显示新建按钮。
+    // 记录上一次滚动位置，判断上滑隐藏、下滑显示新建按钮及顶部栏遮罩。
     private int lastFirstVisible;
     private int lastTopOffset;
     private boolean fabHidden;
+    private boolean headerScrolled;
 
     // API 33 以上用于“返回键先清除搜索”的回调，旧系统改由 onBackPressed 处理。
     private Object backCallback;
@@ -197,6 +235,7 @@ public class NotesList extends ListActivity {
         setContentView(R.layout.notes_list);
         if (savedInstanceState != null) {
             searchQuery = savedInstanceState.getString(STATE_SEARCH_QUERY, "");
+            filterType = savedInstanceState.getInt(STATE_FILTER_TYPE, FILTER_ALL);
             // 若在等待文件选择器返回期间发生配置变更或重建，恢复待导出的笔记 URI。
             String savedExportUri = savedInstanceState.getString(STATE_PENDING_EXPORT_URI);
             if (savedExportUri != null) {
@@ -209,7 +248,12 @@ public class NotesList extends ListActivity {
          * to be this Activity. The effect is that context menus are enabled for items in the
          * ListView, and the context menu is handled by a method in NotesList.
          */
-        getListView().setOnCreateContextMenuListener(this);
+        // 长按触发微触觉反馈并打开底部操作条，不再使用系统上下文菜单。
+        getListView().setOnItemLongClickListener((parent, view, position, id) -> {
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            showNoteActions(position, id);
+            return true;
+        });
 
         /*
          * The following two arrays create a "map" between columns in the cursor and view IDs
@@ -229,13 +273,7 @@ public class NotesList extends ListActivity {
         // 保留原有标题控件 ID，在标题下方绑定修改时间和正文摘要。
         int[] viewIDs = { android.R.id.text1, R.id.note_modified, R.id.note_preview };
 
-        // 读取卡片点缀色与高亮色，深浅模式各有一套。
-        TypedArray tags = getResources().obtainTypedArray(R.array.np_tags);
-        tagColors = new int[tags.length()];
-        for (int i = 0; i < tagColors.length; i++) {
-            tagColors[i] = tags.getColor(i, 0);
-        }
-        tags.recycle();
+        // 搜索高亮色。卡片色点改由笔记自己的颜色列决定。
         highlightColor = getResources().getColor(R.color.np_highlight);
         markColor = getResources().getColor(R.color.np_search_mark);
 
@@ -251,31 +289,94 @@ public class NotesList extends ListActivity {
             @Override
             public void bindView(View view, Context context, Cursor cursor) {
                 super.bindView(view, context, cursor);
-                // 按笔记 ID 轮换点缀色，同一条笔记在搜索和重排后颜色不变。
+                int color = getResources().getColor(colorResForKey(
+                        cursor.getString(COLUMN_INDEX_COLOR)));
+                boolean pinned = cursor.getInt(COLUMN_INDEX_PINNED) == 1;
+                boolean markdown = cursor.getInt(COLUMN_INDEX_MARKDOWN) == 1;
+                int noteType = cursor.getInt(COLUMN_INDEX_TYPE);
+                boolean isDocument = noteType == NotePad.Notes.TYPE_DOCUMENT;
+
+                // 置顶卡片切换微暖青瓷描边背景，普通卡片保持清爽白/暗岩表面。
+                View card = view.findViewById(R.id.note_card);
+                if (card != null) {
+                    card.setBackgroundResource(pinned
+                            ? R.drawable.bg_card_pinned : R.drawable.bg_card);
+                }
+                // 同步着色时间胶囊前的圆点，保留轻量的色彩分类辨识度。
                 View dot = view.findViewById(R.id.note_accent);
-                long noteId = cursor.getLong(COLUMN_INDEX_ID);
-                int color = tagColors[(int) (Math.abs(noteId) % tagColors.length)];
                 ((GradientDrawable) dot.getBackground().mutate()).setColor(color);
+
+                ImageView pin = view.findViewById(R.id.note_pin);
+                pin.setVisibility(pinned ? View.VISIBLE : View.GONE);
+                if (pinned) {
+                    pin.setColorFilter(color);
+                }
+                // 置顶时为右上角书签预留右边距（有标题留给标题，无标题小记留给正文）。
+                TextView titleView = view.findViewById(android.R.id.text1);
+                TextView previewView = view.findViewById(R.id.note_preview);
+                int pinReserve = pinned ? dp(24) : 0;
+                if (titleView != null && titleView.getVisibility() == View.VISIBLE) {
+                    titleView.setPadding(0, 0, pinReserve, 0);
+                    if (previewView != null) previewView.setPadding(0, 0, 0, 0);
+                } else if (previewView != null) {
+                    previewView.setPadding(0, 0, pinReserve, 0);
+                }
+
+                // 区分「文档」微标签与旧版小记 Markdown 标签，帮助用户一眼辨识类型。
+                TextView docBadge = view.findViewById(R.id.note_doc_badge);
+                if (docBadge != null) {
+                    docBadge.setVisibility(isDocument ? View.VISIBLE : View.GONE);
+                }
+
+                // 统计正文中待办事项进度（- [ ] / - [x]），仅在存在待办时展示胶囊。
+                bindTaskAndMarkdownBadges(view, cursor.getString(COLUMN_INDEX_NOTE),
+                        markdown && !isDocument);
             }
         };
-        // 标题与摘要在搜索时高亮关键词，时间按“今天／昨天／日期”加时分显示。
+        // 标题与摘要在搜索时高亮关键词；无标题小记隐藏空标题栏并直接以多行正文卡片呈现。
         adapter.setViewBinder((view, row, columnIndex) -> {
             int viewId = view.getId();
+            int noteType = row.getInt(COLUMN_INDEX_TYPE);
+            boolean isQuickNote = noteType == NotePad.Notes.TYPE_QUICK_NOTE;
             if (viewId == android.R.id.text1) {
                 String title = row.getString(columnIndex);
-                // 正文第一行标题留空时显示“无标题”占位，且不参与搜索词高亮。
-                if (title == null || title.trim().isEmpty()) {
-                    ((TextView) view).setText(R.string.note_untitled);
+                String body = row.getString(COLUMN_INDEX_NOTE);
+                TextView titleView = (TextView) view;
+                boolean blankTitle = title == null || title.trim().isEmpty();
+                if (blankTitle && isQuickNote && body != null && !body.trim().isEmpty()) {
+                    // 纯小记卡片不生硬显示“无标题”，直接让正文摘要撑起主体。
+                    titleView.setVisibility(View.GONE);
+                    return true;
+                }
+                titleView.setVisibility(View.VISIBLE);
+                if (blankTitle) {
+                    titleView.setTextColor(getResources().getColor(R.color.np_text_tertiary));
+                    titleView.setText(R.string.note_untitled);
                 } else {
-                    ((TextView) view).setText(highlight(title));
+                    titleView.setTextColor(getResources().getColor(R.color.np_text_primary));
+                    titleView.setText(highlight(title));
                 }
                 return true;
             } else if (viewId == R.id.note_preview) {
-                String preview = buildPreview(row.getString(COLUMN_INDEX_TITLE),
-                        row.getString(columnIndex));
+                String title = row.getString(COLUMN_INDEX_TITLE);
+                boolean blankTitle = title == null || title.trim().isEmpty();
+                TextView previewView = (TextView) view;
+                String preview;
+                if (isQuickNote && blankTitle && !isSearching()) {
+                    preview = buildQuickNotePreview(row.getString(columnIndex));
+                    previewView.setMaxLines(4);
+                    previewView.setTextSize(15.5f);
+                    previewView.setTextColor(getResources().getColor(R.color.np_text_primary));
+                } else {
+                    preview = buildPreview(title, row.getString(columnIndex),
+                            row.getInt(COLUMN_INDEX_MARKDOWN) == 1);
+                    previewView.setMaxLines(2);
+                    previewView.setTextSize(14f);
+                    previewView.setTextColor(getResources().getColor(R.color.np_text_secondary));
+                }
                 // 正文为空或与标题完全重复时隐藏摘要行，卡片随之变矮。
-                view.setVisibility(preview.isEmpty() ? View.GONE : View.VISIBLE);
-                ((TextView) view).setText(highlight(preview));
+                previewView.setVisibility(preview.isEmpty() ? View.GONE : View.VISIBLE);
+                previewView.setText(highlight(preview));
                 return true;
             } else if (viewId != R.id.note_modified) {
                 return false;
@@ -320,12 +421,20 @@ public class NotesList extends ListActivity {
         View root = findViewById(R.id.list_root);
         final ListView listView = getListView();
         header = findViewById(R.id.header);
+        if (header.getBackground() != null) {
+            headerScrimBg = header.getBackground().mutate();
+            headerScrimBg.setAlpha(0);
+        }
+        searchIcon = findViewById(R.id.search_icon);
         countView = findViewById(R.id.header_count);
         searchInput = findViewById(R.id.search_input);
         searchClear = findViewById(R.id.search_clear);
         themeToggle = findViewById(R.id.theme_toggle);
         moreButton = findViewById(R.id.more_button);
         fab = findViewById(R.id.fab_add);
+        filterAllBtn = findViewById(R.id.filter_all);
+        filterQuickBtn = findViewById(R.id.filter_quick);
+        filterDocBtn = findViewById(R.id.filter_doc);
         emptyView = findViewById(android.R.id.empty);
         emptyArt = findViewById(R.id.empty_art);
         emptyTitle = findViewById(R.id.empty_title);
@@ -335,12 +444,10 @@ public class NotesList extends ListActivity {
         listBaseBottom = listView.getPaddingBottom();
         fabBaseMargin = ((ViewGroup.MarginLayoutParams) fab.getLayoutParams()).bottomMargin;
 
-        // 顶部日期使用固定的中文格式，不随系统语言变化。
-        Calendar now = Calendar.getInstance();
-        String[] weekdays = getResources().getStringArray(R.array.weekdays);
-        ((TextView) findViewById(R.id.header_date)).setText(getString(R.string.header_date,
-                now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH),
-                weekdays[now.get(Calendar.DAY_OF_WEEK) - 1]));
+        // 顶部封面日期按当前应用语言动态格式化，切换语言后同步更新。
+        ((TextView) findViewById(R.id.header_date)).setText(
+                LocaleDateFormatter.formatHeaderDate(
+                        Calendar.getInstance(), ThemeHelper.resolveLocale(this)));
 
         // 内容延伸到系统栏下方后，按状态栏、导航栏和输入法的实际高度补足留白。
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
@@ -367,6 +474,25 @@ public class NotesList extends ListActivity {
 
         moreButton.setOnClickListener(this::showMoreMenu);
         fab.setOnClickListener(v -> createNote());
+
+        View.OnClickListener filterClick = v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            int target = FILTER_ALL;
+            if (v.getId() == R.id.filter_quick) {
+                target = NotePad.Notes.TYPE_QUICK_NOTE;
+            } else if (v.getId() == R.id.filter_doc) {
+                target = NotePad.Notes.TYPE_DOCUMENT;
+            }
+            if (filterType != target) {
+                filterType = target;
+                syncFilterPills();
+                refreshNotes();
+            }
+        };
+        if (filterAllBtn != null) filterAllBtn.setOnClickListener(filterClick);
+        if (filterQuickBtn != null) filterQuickBtn.setOnClickListener(filterClick);
+        if (filterDocBtn != null) filterDocBtn.setOnClickListener(filterClick);
+        syncFilterPills();
 
         // 搜索框：先恢复关键词再监听，避免恢复时重复查询。
         searchInput.setText(searchQuery);
@@ -400,7 +526,13 @@ public class NotesList extends ListActivity {
             }
             return false;
         });
-        searchInput.setOnFocusChangeListener((v, hasFocus) -> updateBackCallback());
+        searchInput.setOnFocusChangeListener((v, hasFocus) -> {
+            if (searchIcon != null) {
+                searchIcon.setColorFilter(getResources().getColor(
+                        hasFocus ? R.color.np_accent : R.color.np_text_tertiary));
+            }
+            updateBackCallback();
+        });
         searchClear.setOnClickListener(v -> searchInput.setText(""));
 
         listView.setOnScrollListener(new AbsListView.OnScrollListener() {
@@ -432,11 +564,24 @@ public class NotesList extends ListActivity {
     }
 
     /**
-     * 滚动时：向下浏览收起新建按钮，回滚时再弹出。
+     * 滚动时：控制顶栏半透明遮罩显隐，向下浏览收起新建按钮，回滚时再弹出。
      */
     private void onListScrolled(AbsListView view, int firstVisible) {
         View first = view.getChildAt(0);
         int top = first == null ? 0 : first.getTop();
+
+        // 离开列表最顶沿后平滑浮现顶栏遮罩与 1dp 底边线，回顶后淡出。
+        boolean scrolled = view.getChildCount() > 0
+                && (firstVisible > 0 || top < view.getPaddingTop() - dp(3));
+        if (scrolled != headerScrolled) {
+            headerScrolled = scrolled;
+            if (headerScrimBg != null) {
+                android.animation.ObjectAnimator.ofInt(
+                        headerScrimBg, "alpha", scrolled ? 255 : 0)
+                        .setDuration(180)
+                        .start();
+            }
+        }
 
         // 同一首行内累计超过阈值才切换，避免轻微抖动导致按钮反复出没。
         int slop = dp(8);
@@ -487,26 +632,306 @@ public class NotesList extends ListActivity {
         recreate();
     }
 
-    /** 顶部“更多”按钮：以弹出菜单展示原有的列表选项菜单。 */
-    private void showMoreMenu(View anchor) {
-        PopupMenu popup = new PopupMenu(this, anchor);
-        Menu menu = popup.getMenu();
-        getMenuInflater().inflate(R.menu.list_options_menu, menu);
-        addListAlternatives(menu);
-        prepareListMenu(menu);
-        // 复用 onOptionsItemSelected，未处理的附加操作由菜单项自带的 Intent 启动。
-        popup.setOnMenuItemClickListener(this::onOptionsItemSelected);
-        popup.show();
+    /** 展示统一圆角卡片风格的语言单选对话框，选中不同语言时保存偏好并重建当前 Activity。 */
+    private void showLanguageDialog() {
+        final String[] codes = {
+                ThemeHelper.LANG_SYSTEM,
+                ThemeHelper.LANG_ZH,
+                ThemeHelper.LANG_EN,
+                ThemeHelper.LANG_JA
+        };
+        final CharSequence[] labels = {
+                getString(R.string.language_follow_system),
+                getString(R.string.language_zh),
+                getString(R.string.language_en),
+                getString(R.string.language_ja)
+        };
+        final String current = ThemeHelper.getLanguage(this);
+        final Dialog dialog = new Dialog(this, R.style.Theme_NotePad_Dialog);
+        View content = getLayoutInflater().inflate(R.layout.dialog_language, null);
+        dialog.setContentView(content);
+        dialog.setCanceledOnTouchOutside(true);
+
+        LinearLayout container = content.findViewById(R.id.language_options_container);
+        float density = getResources().getDisplayMetrics().density;
+        int accent = getResources().getColor(R.color.np_accent);
+        int accentSoft = getResources().getColor(R.color.np_accent_soft);
+        int textPrimary = getResources().getColor(R.color.np_text_primary);
+
+        for (int i = 0; i < codes.length; i++) {
+            final String code = codes[i];
+            boolean selected = code.equals(current);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(Math.round(14 * density), Math.round(12 * density),
+                    Math.round(14 * density), Math.round(12 * density));
+            if (selected) {
+                GradientDrawable selBg = new GradientDrawable();
+                selBg.setCornerRadius(14 * density);
+                selBg.setColor(accentSoft);
+                selBg.setStroke(Math.round(1.2f * density), accent);
+                row.setBackground(selBg);
+            } else {
+                row.setBackgroundResource(R.drawable.bg_chip_interactive);
+            }
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) {
+                rowLp.topMargin = Math.round(8 * density);
+            }
+            row.setLayoutParams(rowLp);
+
+            TextView labelView = new TextView(this);
+            labelView.setText(labels[i]);
+            labelView.setTextSize(15f);
+            labelView.setTextColor(textPrimary);
+            if (selected) {
+                labelView.setTypeface(Typeface.DEFAULT_BOLD);
+            }
+            labelView.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            row.addView(labelView);
+
+            if (selected) {
+                ImageView check = new ImageView(this);
+                int iconSize = Math.round(18 * density);
+                check.setLayoutParams(new LinearLayout.LayoutParams(iconSize, iconSize));
+                check.setImageResource(R.drawable.ic_np_check_white);
+                check.setColorFilter(accent);
+                row.addView(check);
+            }
+
+            row.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                dialog.dismiss();
+                if (!code.equals(ThemeHelper.getLanguage(this))) {
+                    ThemeHelper.setLanguage(this, code);
+                    recreate();
+                }
+            });
+            container.addView(row);
+        }
+
+        content.findViewById(R.id.language_cancel).setOnClickListener(v -> dialog.dismiss());
+        dialog.show();
+        ThemeHelper.constrainDialogWidth(this, dialog);
     }
 
-    /** 新建入口：右下角按钮和菜单中的“新建笔记”共用。 */
+    /** 顶部“更多”按钮：展示与整体手账一致的「设置与工具」底部抽屉。 */
+    private void showMoreMenu(View anchor) {
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        View content = getLayoutInflater().inflate(R.layout.dialog_list_more, null);
+        dialog.setContentView(content);
+        dialog.setCanceledOnTouchOutside(true);
+        ThemeHelper.setupBottomSheetWindow(this, dialog, content);
+
+        View addCard = content.findViewById(R.id.more_action_add);
+        View addDocCard = content.findViewById(R.id.more_action_add_doc);
+        View pasteCard = content.findViewById(R.id.more_action_paste);
+        ClipboardManager clipboard = (ClipboardManager)
+                getSystemService(Context.CLIPBOARD_SERVICE);
+        boolean canPaste = clipboard != null && clipboard.hasPrimaryClip();
+        pasteCard.setEnabled(canPaste);
+        pasteCard.setAlpha(canPaste ? 1f : 0.42f);
+
+        addCard.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            dialog.dismiss();
+            QuickNoteSheet.show(this, getIntent().getData(), null, this::refreshNotes);
+        });
+        if (addDocCard != null) {
+            addDocCard.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                dialog.dismiss();
+                startNewDocument();
+            });
+        }
+        pasteCard.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            dialog.dismiss();
+            startActivity(new Intent(Intent.ACTION_PASTE, getIntent().getData()));
+        });
+
+        // 外观模式三段式分段控制：跟随系统 / 浅色 / 深色
+        int currentMode = ThemeHelper.getMode(this);
+        float density = getResources().getDisplayMetrics().density;
+        TextView sysTab = content.findViewById(R.id.more_theme_system);
+        TextView lightTab = content.findViewById(R.id.more_theme_light);
+        TextView darkTab = content.findViewById(R.id.more_theme_dark);
+        styleMoreThemeTab(sysTab, currentMode == ThemeHelper.MODE_SYSTEM, density);
+        styleMoreThemeTab(lightTab, currentMode == ThemeHelper.MODE_LIGHT, density);
+        styleMoreThemeTab(darkTab, currentMode == ThemeHelper.MODE_DARK, density);
+
+        View.OnClickListener modeClick = v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            int targetMode = ThemeHelper.MODE_SYSTEM;
+            if (v.getId() == R.id.more_theme_light) {
+                targetMode = ThemeHelper.MODE_LIGHT;
+            } else if (v.getId() == R.id.more_theme_dark) {
+                targetMode = ThemeHelper.MODE_DARK;
+            }
+            dialog.dismiss();
+            if (targetMode != ThemeHelper.getMode(this)) {
+                boolean nightBefore = ThemeHelper.isNight(this);
+                ThemeHelper.setMode(this, targetMode);
+                boolean nightAfter = targetMode == ThemeHelper.MODE_SYSTEM
+                        ? ThemeHelper.isSystemNight(this)
+                        : targetMode == ThemeHelper.MODE_DARK;
+                if (nightAfter != nightBefore) {
+                    switchThemeFrom(moreButton);
+                }
+            }
+        };
+        sysTab.setOnClickListener(modeClick);
+        lightTab.setOnClickListener(modeClick);
+        darkTab.setOnClickListener(modeClick);
+
+        // 界面语言胶囊展示当前语言，点击后弹出统一圆角语言选择弹窗
+        TextView langValue = content.findViewById(R.id.more_language_value);
+        langValue.setText(currentLanguageLabel());
+        content.findViewById(R.id.more_action_language).setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            dialog.dismiss();
+            showLanguageDialog();
+        });
+
+        // WebDAV 云备份与恢复入口行
+        View cloudBackupRow = content.findViewById(R.id.more_action_cloud_backup);
+        if (cloudBackupRow != null) {
+            cloudBackupRow.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                dialog.dismiss();
+                startActivity(new Intent(this, CloudBackupActivity.class));
+            });
+        }
+
+        // 兼容第三方通过 CATEGORY_ALTERNATIVE 注册的扩展菜单项
+        bindMoreAlternatives(content.findViewById(R.id.more_alternatives_container), dialog);
+        dialog.show();
+    }
+
+    private void styleMoreThemeTab(TextView tab, boolean active, float density) {
+        if (tab == null) {
+            return;
+        }
+        if (active) {
+            GradientDrawable activeBg = new GradientDrawable();
+            activeBg.setCornerRadius(11 * density);
+            activeBg.setColor(getResources().getColor(R.color.np_surface));
+            activeBg.setStroke(Math.max(1, Math.round(0.8f * density)),
+                    getResources().getColor(R.color.np_glass_stroke));
+            tab.setBackground(activeBg);
+            tab.setTextColor(getResources().getColor(R.color.np_accent));
+        } else {
+            tab.setBackgroundColor(Color.TRANSPARENT);
+            tab.setTextColor(getResources().getColor(R.color.np_text_secondary));
+        }
+    }
+
+    private String currentLanguageLabel() {
+        String code = ThemeHelper.getLanguage(this);
+        if (ThemeHelper.LANG_ZH.equals(code)) return getString(R.string.language_zh);
+        if (ThemeHelper.LANG_EN.equals(code)) return getString(R.string.language_en);
+        if (ThemeHelper.LANG_JA.equals(code)) return getString(R.string.language_ja);
+        return getString(R.string.language_follow_system);
+    }
+
+    private void bindMoreAlternatives(LinearLayout container, Dialog dialog) {
+        if (container == null) {
+            return;
+        }
+        container.removeAllViews();
+        PopupMenu probe = new PopupMenu(this, moreButton);
+        Menu probeMenu = probe.getMenu();
+        addListAlternatives(probeMenu);
+        if (probeMenu.size() == 0) {
+            container.setVisibility(View.GONE);
+            return;
+        }
+        container.setVisibility(View.VISIBLE);
+        float density = getResources().getDisplayMetrics().density;
+        for (int i = 0; i < probeMenu.size(); i++) {
+            final MenuItem item = probeMenu.getItem(i);
+            TextView row = new TextView(this);
+            row.setText(item.getTitle());
+            row.setTextSize(14f);
+            row.setTypeface(Typeface.DEFAULT_BOLD);
+            row.setTextColor(getResources().getColor(R.color.np_text_primary));
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackgroundResource(R.drawable.bg_chip_interactive);
+            row.setPadding(Math.round(14 * density), Math.round(12 * density),
+                    Math.round(14 * density), Math.round(12 * density));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = Math.round(8 * density);
+            row.setLayoutParams(lp);
+            row.setOnClickListener(v -> {
+                dialog.dismiss();
+                if (item.getIntent() != null) {
+                    startActivity(item.getIntent());
+                } else {
+                    onOptionsItemSelected(item);
+                }
+            });
+            container.addView(row);
+        }
+    }
+
+    /** 刷新「全部 / 小记 / 文档」顶部筛选胶囊高亮态。 */
+    private void syncFilterPills() {
+        styleFilterPill(filterAllBtn, filterType == FILTER_ALL);
+        styleFilterPill(filterQuickBtn, filterType == NotePad.Notes.TYPE_QUICK_NOTE);
+        styleFilterPill(filterDocBtn, filterType == NotePad.Notes.TYPE_DOCUMENT);
+    }
+
+    private void styleFilterPill(TextView pill, boolean active) {
+        if (pill == null) {
+            return;
+        }
+        float density = getResources().getDisplayMetrics().density;
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(15 * density);
+        if (active) {
+            bg.setColor(getResources().getColor(R.color.np_accent_soft));
+            bg.setStroke(Math.max(1, Math.round(1.2f * density)),
+                    getResources().getColor(R.color.np_accent));
+            pill.setTextColor(getResources().getColor(R.color.np_accent));
+        } else {
+            bg.setColor(getResources().getColor(R.color.np_chip));
+            bg.setStroke(0, Color.TRANSPARENT);
+            pill.setTextColor(getResources().getColor(R.color.np_text_secondary));
+        }
+        pill.setBackground(bg);
+    }
+
+    /** 新建入口：按语雀双形态规范弹出「新建小记 / 新建文档」分流面板。 */
     private void createNote() {
-        /*
-         * Launches a new Activity using an Intent. The intent filter for the Activity
-         * has to have action ACTION_INSERT. No category is set, so DEFAULT is assumed.
-         * In effect, this starts the NoteEditor Activity in NotePad.
-         */
-        startActivity(new Intent(Intent.ACTION_INSERT, getIntent().getData()));
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        View content = getLayoutInflater().inflate(R.layout.dialog_create_choice, null);
+        dialog.setContentView(content);
+        dialog.setCanceledOnTouchOutside(true);
+        ThemeHelper.setupBottomSheetWindow(this, dialog, content);
+
+        content.findViewById(R.id.create_choice_quick).setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            dialog.dismiss();
+            QuickNoteSheet.show(this, getIntent().getData(), null, this::refreshNotes);
+        });
+        content.findViewById(R.id.create_choice_doc).setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            dialog.dismiss();
+            startNewDocument();
+        });
+        dialog.show();
+    }
+
+    private void startNewDocument() {
+        Intent intent = new Intent(Intent.ACTION_INSERT, getIntent().getData());
+        intent.putExtra(NotePad.Notes.EXTRA_NOTE_TYPE, NotePad.Notes.TYPE_DOCUMENT);
+        startActivity(intent);
     }
 
     private void hideKeyboard() {
@@ -553,14 +978,12 @@ public class NotesList extends ListActivity {
         refreshNotes();
     }
 
-    // 保存界面状态：在旋转、切换应用或拉起系统文件选择器导致 Activity 重建时，
-    // 持久化当前搜索关键词与尚未完成回调的待导出笔记 URI。
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        // 旋转等界面重建后恢复搜索词。
+        // 旋转等界面重建后恢复搜索词、类型筛选态与尚未完成回调的待导出笔记 URI。
         outState.putString(STATE_SEARCH_QUERY, searchQuery);
-        // 同步保存尚未返回结果的待导出笔记 URI，防止 Activity 重建后丢失目标对象。
+        outState.putInt(STATE_FILTER_TYPE, filterType);
         if (pendingExportUri != null) {
             outState.putString(STATE_PENDING_EXPORT_URI, pendingExportUri.toString());
         }
@@ -574,17 +997,28 @@ public class NotesList extends ListActivity {
     }
 
     private void refreshNotes() {
-        String selection = null;
-        String[] selectionArgs = null;
+        StringBuilder where = new StringBuilder();
+        java.util.ArrayList<String> args = new java.util.ArrayList<>();
+        if (filterType == NotePad.Notes.TYPE_QUICK_NOTE
+                || filterType == NotePad.Notes.TYPE_DOCUMENT) {
+            where.append(NotePad.Notes.COLUMN_NAME_TYPE).append(" = ?");
+            args.add(String.valueOf(filterType));
+        }
         boolean searching = !BLANK_QUERY.matcher(searchQuery).matches();
         if (searching) {
             // 先转义反斜杠，再转义 LIKE 的两个通配符；单引号由参数绑定处理。
             String keyword = searchQuery.replace("\\", "\\\\")
                     .replace("%", "\\%").replace("_", "\\_");
             String pattern = "%" + keyword + "%";
-            selection = SEARCH_SELECTION;
-            selectionArgs = new String[] { pattern, pattern };
+            if (where.length() > 0) {
+                where.append(" AND ");
+            }
+            where.append(SEARCH_SELECTION);
+            args.add(pattern);
+            args.add(pattern);
         }
+        String selection = where.length() > 0 ? where.toString() : null;
+        String[] selectionArgs = args.isEmpty() ? null : args.toArray(new String[0]);
 
         // 切换查询时复用原 URI、投影与排序，由适配器关闭旧游标。
         adapter.changeCursor(getContentResolver().query(getIntent().getData(), PROJECTION,
@@ -627,20 +1061,54 @@ public class NotesList extends ListActivity {
                 }).start();
     }
 
+    /** 无标题小记保留最多 4 行分段结构并替换待办标记为 ☐ / ☑。 */
+    private String buildQuickNotePreview(String note) {
+        if (note == null || note.isEmpty()) {
+            return "";
+        }
+        String text = note.length() > PREVIEW_SOURCE_LIMIT
+                ? note.substring(0, PREVIEW_SOURCE_LIMIT) : note;
+        StringBuilder sb = new StringBuilder();
+        String[] lines = text.split("\n", 5);
+        int limit = Math.min(lines.length, 4);
+        for (int i = 0; i < limit; i++) {
+            String line = lines[i].replace("- [ ] ", "☐ ")
+                    .replace("- [x] ", "☑ ")
+                    .replace("- [X] ", "☑ ")
+                    .trim();
+            if (line.isEmpty()) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(line);
+        }
+        return sb.toString();
+    }
+
     /**
      * 生成卡片中的正文摘要：折叠空白，去掉与标题重复的开头；
      * 搜索时若命中位置靠后，从命中处之前几个字开始截取，保证关键词出现在摘要中。
      */
-    private String buildPreview(String title, String note) {
+    private String buildPreview(String title, String note, boolean markdown) {
         if (note == null) {
             return "";
         }
         String text = note.length() > PREVIEW_SOURCE_LIMIT
                 ? note.substring(0, PREVIEW_SOURCE_LIMIT) : note;
+        // 只有这条笔记自己打开了 Markdown，摘要才去掉语法标记。
+        text = previewSource(text, markdown);
         text = WHITESPACE.matcher(text).replaceAll(" ").trim();
         String plainTitle = title == null ? "" : WHITESPACE.matcher(title).replaceAll(" ").trim();
         if (!plainTitle.isEmpty() && text.startsWith(plainTitle)) {
             text = text.substring(plainTitle.length()).trim();
+        }
+        // 非搜索态且未开 Markdown 时，将待办源码方括号优雅展示为 ☐ / ☑，搜索态保留原字以免下标偏移。
+        if (!markdown && !isSearching() && !text.isEmpty()) {
+            text = text.replace("- [ ] ", "☐ ")
+                    .replace("- [x] ", "☑ ")
+                    .replace("- [X] ", "☑ ");
         }
         if (isSearching() && !text.isEmpty()) {
             int index = text.toLowerCase(Locale.ROOT)
@@ -650,6 +1118,17 @@ public class NotesList extends ListActivity {
             }
         }
         return text;
+    }
+
+    /** 列表摘要用的正文。markdown 为真时去掉常见标记，否则原样保留。 */
+    static String previewSource(String text, boolean markdown) {
+        if (text == null) {
+            return "";
+        }
+        if (!markdown) {
+            return text;
+        }
+        return MarkdownRenderer.stripSyntaxForPreview(text);
     }
 
     /** 在文本中高亮所有与搜索词相同（不区分大小写）的片段。 */
@@ -684,26 +1163,10 @@ public class NotesList extends ListActivity {
     }
 
     /**
-     * 修改时间：今天、昨天用相对说法，今年省略年份，更早的显示完整日期，均附 24 小时制时分。
+     * 修改时间：按当前生效语言动态输出“今天／昨天／当年／跨年”日期与时间格式。
      */
     private String formatModified(long millis) {
-        Calendar now = Calendar.getInstance();
-        Calendar time = Calendar.getInstance();
-        time.setTimeInMillis(millis);
-        String clock = String.format(Locale.ROOT, "%02d:%02d",
-                time.get(Calendar.HOUR_OF_DAY), time.get(Calendar.MINUTE));
-        int month = time.get(Calendar.MONTH) + 1;
-        int day = time.get(Calendar.DAY_OF_MONTH);
-        if (time.get(Calendar.YEAR) == now.get(Calendar.YEAR)) {
-            int dayDiff = now.get(Calendar.DAY_OF_YEAR) - time.get(Calendar.DAY_OF_YEAR);
-            if (dayDiff == 0) {
-                return getString(R.string.time_today, clock);
-            } else if (dayDiff == 1) {
-                return getString(R.string.time_yesterday, clock);
-            }
-            return getString(R.string.time_this_year, month, day, clock);
-        }
-        return getString(R.string.time_full, time.get(Calendar.YEAR), month, day, clock);
+        return LocaleDateFormatter.formatModified(this, millis);
     }
 
     /**
@@ -865,6 +1328,14 @@ public class NotesList extends ListActivity {
                 switchThemeFrom(moreButton);
             }
             return true;
+        } else if (item.getItemId() == R.id.menu_language) {
+            // 弹出应用内语言选择对话框，切换后立即重建列表以刷新文案与日期时间格式。
+            showLanguageDialog();
+            return true;
+        } else if (item.getItemId() == R.id.menu_cloud_backup) {
+            // 打开整本笔记的 WebDAV 云备份与恢复界面；备份查询独立于当前列表搜索条件。
+            startActivity(new Intent(this, CloudBackupActivity.class));
+            return true;
         } else if (item.getItemId() == R.id.menu_paste) {
             /*
              * Launches a new Activity using an Intent. The intent filter for the Activity
@@ -872,10 +1343,6 @@ public class NotesList extends ListActivity {
              * In effect, this starts the NoteEditor Activity in NotePad.
              */
             startActivity(new Intent(Intent.ACTION_PASTE, getIntent().getData()));
-            return true;
-        } else if (item.getItemId() == R.id.menu_cloud_backup) {
-            // 打开整本笔记的 WebDAV 云备份与恢复界面；备份查询独立于当前列表搜索条件。
-            startActivity(new Intent(this, CloudBackupActivity.class));
             return true;
         }
         return super.onOptionsItemSelected(item);
@@ -997,17 +1464,14 @@ public class NotesList extends ListActivity {
             startActivity(new Intent(Intent.ACTION_EDIT, noteUri));
             return true;
         } else if (id == R.id.context_copy) { //BEGIN_INCLUDE(copy)
-            // Gets a handle to the clipboard service.
+            // 复制标题和正文的纯文本，方便贴到其他应用；应用内粘贴仍兼容旧的笔记 URI。
+            Cursor cursor = (Cursor) getListAdapter().getItem(info.position);
+            String title = cursor == null ? "" : cursor.getString(COLUMN_INDEX_TITLE);
+            String note = cursor == null ? "" : cursor.getString(COLUMN_INDEX_NOTE);
             ClipboardManager clipboard = (ClipboardManager)
                     getSystemService(Context.CLIPBOARD_SERVICE);
-
-            // Copies the notes URI to the clipboard. In effect, this copies the note itself
-            clipboard.setPrimaryClip(ClipData.newUri(   // new clipboard item holding a URI
-                    getContentResolver(),               // resolver to retrieve URI info
-                    "Note",                             // label for the clip
-                    noteUri));                          // the URI
-
-            // Returns to the caller and skips further processing.
+            clipboard.setPrimaryClip(ClipData.newPlainText("Note", buildCopyPlainText(title, note)));
+            Toast.makeText(this, R.string.note_copied, Toast.LENGTH_SHORT).show();
             return true;
             //END_INCLUDE(copy)
         } else if (id == R.id.context_export) {
@@ -1015,20 +1479,471 @@ public class NotesList extends ListActivity {
             startExportNote(noteUri, info.position);
             return true;
         } else if (id == R.id.context_delete) {
-            // Deletes the note from the provider by passing in a URI in note ID format.
-            // Please see the introductory note about performing provider operations on the
-            // UI thread.
-            getContentResolver().delete(
-                    noteUri,  // The URI of the provider
-                    null,     // No where clause is needed, since only a single note ID is being
-                    // passed in.
-                    null      // No where clause is used, so no where arguments are needed.
-            );
-
-            // Returns to the caller and skips further processing.
+            // 先确认再按该行真实 ID 删除，取消时不改数据库。
+            Cursor cursor = (Cursor) getListAdapter().getItem(info.position);
+            String title = cursor == null ? "" : cursor.getString(COLUMN_INDEX_TITLE);
+            confirmDelete(noteUri, title);
             return true;
         }
         return super.onContextItemSelected(item);
+    }
+
+    /**
+     * 拼出可粘贴的纯文本。标题去掉首尾空白后仍有内容时，结果是标题、换行、正文；
+     * 否则只返回正文。空笔记得到空字符串。
+     */
+    static String buildCopyPlainText(String title, String note) {
+        String safeTitle = title == null ? "" : title.trim();
+        String safeNote = note == null ? "" : note;
+        if (safeTitle.isEmpty()) {
+            return safeNote;
+        }
+        return safeTitle + "\n" + safeNote;
+    }
+
+    /** 确认框里展示的标题。空白标题用「无标题」，避免对话框里出现空引号。 */
+    static String titleForConfirm(Context context, String title) {
+        if (title == null || title.trim().isEmpty()) {
+            return context.getString(R.string.note_untitled);
+        }
+        return title.trim();
+    }
+
+    /** 无法识别的颜色键按第一种薄荷绿处理。 */
+    static String normalizeColorKey(String key) {
+        if (key != null) {
+            for (String item : NOTE_COLOR_KEYS) {
+                if (item.equals(key)) {
+                    return item;
+                }
+            }
+        }
+        return NOTE_COLOR_KEYS[0];
+    }
+
+    static int colorResForKey(String key) {
+        String normalized = normalizeColorKey(key);
+        if ("sky".equals(normalized)) {
+            return R.color.np_tag_sky;
+        }
+        if ("lavender".equals(normalized)) {
+            return R.color.np_tag_lavender;
+        }
+        if ("peach".equals(normalized)) {
+            return R.color.np_tag_peach;
+        }
+        if ("lemon".equals(normalized)) {
+            return R.color.np_tag_lemon;
+        }
+        return R.color.np_tag_mint;
+    }
+
+    /** 返回五种卡片色点对应的多语言名称资源，供无障碍朗读使用。 */
+    static int colorLabelResForKey(String key) {
+        String normalized = normalizeColorKey(key);
+        if ("sky".equals(normalized)) return R.string.color_sky;
+        if ("lavender".equals(normalized)) return R.string.color_lavender;
+        if ("peach".equals(normalized)) return R.string.color_peach;
+        if ("lemon".equals(normalized)) return R.string.color_lemon;
+        return R.string.color_mint;
+    }
+
+    /**
+     * 解析正文前段的待办事项（- [ ] / - [x]）完成进度及 Markdown 开启状态，更新卡片底部微徽标。
+     */
+    private void bindTaskAndMarkdownBadges(View cardRoot, String note, boolean markdown) {
+        View taskChip = cardRoot.findViewById(R.id.note_task_chip);
+        View mdBadge = cardRoot.findViewById(R.id.note_md_badge);
+        if (mdBadge != null) {
+            mdBadge.setVisibility(markdown ? View.VISIBLE : View.GONE);
+        }
+        if (taskChip == null) {
+            return;
+        }
+        int total = 0;
+        int done = 0;
+        if (note != null && !note.isEmpty()) {
+            int limit = Math.min(note.length(), PREVIEW_SOURCE_LIMIT);
+            int lineStart = 0;
+            while (lineStart < limit) {
+                int lineEnd = note.indexOf('\n', lineStart);
+                if (lineEnd < 0 || lineEnd > limit) {
+                    lineEnd = limit;
+                }
+                if (lineEnd - lineStart >= 6) {
+                    if (note.startsWith("- [ ] ", lineStart)) {
+                        total++;
+                    } else if (note.startsWith("- [x] ", lineStart)
+                            || note.startsWith("- [X] ", lineStart)) {
+                        total++;
+                        done++;
+                    }
+                }
+                lineStart = lineEnd + 1;
+            }
+        }
+        if (total <= 0) {
+            taskChip.setVisibility(View.GONE);
+            return;
+        }
+        taskChip.setVisibility(View.VISIBLE);
+        boolean allDone = done == total;
+        int tint = getResources().getColor(allDone
+                ? R.color.np_search_mark : R.color.np_text_tertiary);
+        ImageView icon = cardRoot.findViewById(R.id.note_task_icon);
+        TextView text = cardRoot.findViewById(R.id.note_task_text);
+        if (icon != null) {
+            icon.setColorFilter(tint);
+        }
+        if (text != null) {
+            text.setTextColor(tint);
+            text.setText(getString(R.string.note_tasks_progress, done, total));
+        }
+    }
+
+    /** 展示统一的圆角卡片删除确认框，供列表长按删除与编辑页菜单删除共用。 */
+    static void showConfirmDeleteDialog(Context context, String rawTitle, Runnable onConfirm) {
+        final Dialog dialog = new Dialog(context, R.style.Theme_NotePad_Dialog);
+        View content = android.view.LayoutInflater.from(context)
+                .inflate(R.layout.dialog_confirm_delete, null);
+        dialog.setContentView(content);
+        dialog.setCanceledOnTouchOutside(true);
+
+        TextView msg = content.findViewById(R.id.confirm_delete_message);
+        msg.setText(context.getString(R.string.delete_confirm_message,
+                titleForConfirm(context, rawTitle)));
+        content.findViewById(R.id.confirm_delete_cancel)
+                .setOnClickListener(v -> dialog.dismiss());
+        content.findViewById(R.id.confirm_delete_ok).setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            dialog.dismiss();
+            if (onConfirm != null) {
+                onConfirm.run();
+            }
+        });
+        dialog.show();
+        ThemeHelper.constrainDialogWidth(context, dialog);
+    }
+
+    /** 删除前确认。确认后按传入的笔记 URI 删除，取消则保持原记录。 */
+    private void confirmDelete(Uri noteUri, String title) {
+        showConfirmDeleteDialog(this, title, () ->
+                getContentResolver().delete(noteUri, null, null));
+    }
+
+    /** 只写一列，不改修改时间。写完后按当前搜索词刷新列表。 */
+    private void writeNoteColumn(Uri noteUri, String column, int value) {
+        ContentValues values = new ContentValues();
+        values.put(column, value);
+        getContentResolver().update(noteUri, values, null, null);
+        refreshNotes();
+    }
+
+    private void writeNoteColumn(Uri noteUri, String column, String value) {
+        ContentValues values = new ContentValues();
+        values.put(column, value);
+        getContentResolver().update(noteUri, values, null, null);
+        refreshNotes();
+    }
+
+    /**
+     * 长按笔记后的底部操作条：打开、复制正文、置顶、选色、删除。
+     * 采用三列快捷卡片 + 带对勾色点 + 珊瑚红安全删除行，并附带底部抽屉滑入动效。
+     */
+    private void showNoteActions(int position, long id) {
+        Cursor cursor = (Cursor) getListAdapter().getItem(position);
+        if (cursor == null || getIntent().getData() == null) {
+            return;
+        }
+        final Uri noteUri = ContentUris.withAppendedId(getIntent().getData(), id);
+        final String title = cursor.getString(COLUMN_INDEX_TITLE);
+        final String note = cursor.getString(COLUMN_INDEX_NOTE);
+        final int noteType = cursor.getInt(COLUMN_INDEX_TYPE);
+        final boolean isDocument = noteType == NotePad.Notes.TYPE_DOCUMENT;
+        final String modifiedLabel = cursor.isNull(COLUMN_INDEX_MODIFIED)
+                ? getString(R.string.note_modified_unknown)
+                : formatModified(cursor.getLong(COLUMN_INDEX_MODIFIED));
+        final int[] pinned = { cursor.getInt(COLUMN_INDEX_PINNED) == 1 ? 1 : 0 };
+        final String[] colorKey = { normalizeColorKey(cursor.getString(COLUMN_INDEX_COLOR)) };
+
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        View content = getLayoutInflater().inflate(R.layout.dialog_note_actions, null);
+        dialog.setContentView(content);
+        dialog.setCanceledOnTouchOutside(true);
+        ThemeHelper.setupBottomSheetWindow(this, dialog, content);
+
+        TextView heading = content.findViewById(R.id.note_action_title);
+        String sheetHeading = title;
+        if ((sheetHeading == null || sheetHeading.trim().isEmpty()) && note != null && !note.trim().isEmpty()) {
+            sheetHeading = NoteEditor.splitTitleAndNote(note.trim())[0];
+        }
+        heading.setText(titleForConfirm(this, sheetHeading));
+        TextView subtitle = content.findViewById(R.id.note_action_subtitle);
+        if (subtitle != null) {
+            String typeLabel = getString(isDocument ? R.string.type_document : R.string.type_quick_note);
+            subtitle.setText(typeLabel + " · " + modifiedLabel);
+        }
+
+        View pinCard = content.findViewById(R.id.note_action_pin);
+        TextView pinLabel = content.findViewById(R.id.note_action_pin_label);
+        ImageView pinIcon = content.findViewById(R.id.note_action_pin_icon);
+        Runnable syncPinUi = () -> {
+            boolean isPinned = pinned[0] == 1;
+            if (pinLabel != null) {
+                pinLabel.setText(isPinned
+                        ? R.string.note_action_unpin : R.string.note_action_pin);
+                pinLabel.setTextColor(getResources().getColor(isPinned
+                        ? R.color.np_accent : R.color.np_text_primary));
+            }
+            if (pinIcon != null) {
+                pinIcon.setImageResource(isPinned
+                        ? R.drawable.ic_np_bookmark : R.drawable.ic_np_pin);
+                pinIcon.setColorFilter(getResources().getColor(isPinned
+                        ? R.color.np_accent : R.color.np_text_primary));
+            }
+        };
+        syncPinUi.run();
+
+        LinearLayout colorRow = content.findViewById(R.id.note_action_colors);
+        bindColorChoices(colorRow, colorKey, noteUri);
+
+        content.findViewById(R.id.note_action_open).setOnClickListener(v -> {
+            dialog.dismiss();
+            if (isDocument) {
+                startActivity(new Intent(Intent.ACTION_EDIT, noteUri));
+            } else {
+                QuickNoteSheet.show(this, getIntent().getData(), noteUri, this::refreshNotes);
+            }
+        });
+        View convertRow = content.findViewById(R.id.note_action_convert);
+        if (convertRow != null) {
+            TextView convertLabel = content.findViewById(R.id.note_action_convert_label);
+            ImageView convertIcon = content.findViewById(R.id.note_action_convert_icon);
+            if (convertLabel != null) {
+                convertLabel.setText(isDocument
+                        ? R.string.action_convert_to_quick : R.string.action_convert_to_doc);
+            }
+            if (convertIcon != null) {
+                convertIcon.setImageResource(isDocument
+                        ? R.drawable.ic_np_quick_note : R.drawable.ic_np_doc_type);
+            }
+            convertRow.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                dialog.dismiss();
+                ContentValues cv = new ContentValues();
+                if (isDocument) {
+                    String combined = (title == null || title.isEmpty())
+                            ? note : NoteEditor.combineTitleAndNote(title, note);
+                    cv.put(NotePad.Notes.COLUMN_NAME_TITLE, "");
+                    cv.put(NotePad.Notes.COLUMN_NAME_NOTE, combined);
+                    cv.put(NotePad.Notes.COLUMN_NAME_TYPE, NotePad.Notes.TYPE_QUICK_NOTE);
+                    cv.put(NotePad.Notes.COLUMN_NAME_MARKDOWN, 0);
+                } else {
+                    String[] parts = QuickNoteSheet.splitQuickTextForDocument(
+                            (title == null || title.isEmpty())
+                                    ? note : NoteEditor.combineTitleAndNote(title, note), title);
+                    cv.put(NotePad.Notes.COLUMN_NAME_TITLE, parts[0]);
+                    cv.put(NotePad.Notes.COLUMN_NAME_NOTE, parts[1]);
+                    cv.put(NotePad.Notes.COLUMN_NAME_TYPE, NotePad.Notes.TYPE_DOCUMENT);
+                    cv.put(NotePad.Notes.COLUMN_NAME_MARKDOWN, 1);
+                }
+                getContentResolver().update(noteUri, cv, null, null);
+                Toast.makeText(this, isDocument
+                        ? R.string.converted_to_quick : R.string.converted_to_doc,
+                        Toast.LENGTH_SHORT).show();
+                refreshNotes();
+            });
+        }
+        content.findViewById(R.id.note_action_copy).setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            ClipboardManager clipboard = (ClipboardManager)
+                    getSystemService(Context.CLIPBOARD_SERVICE);
+            clipboard.setPrimaryClip(ClipData.newPlainText("Note",
+                    buildCopyPlainText(title, note)));
+            Toast.makeText(this, R.string.note_copied, Toast.LENGTH_SHORT).show();
+            dialog.dismiss();
+        });
+        pinCard.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            pinned[0] = pinned[0] == 1 ? 0 : 1;
+            writeNoteColumn(noteUri, NotePad.Notes.COLUMN_NAME_PINNED, pinned[0]);
+            syncPinUi.run();
+        });
+        content.findViewById(R.id.note_action_delete).setOnClickListener(v -> {
+            dialog.dismiss();
+            confirmDelete(noteUri, title);
+        });
+        View exportRow = content.findViewById(R.id.note_action_export);
+        if (exportRow != null) {
+            exportRow.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                dialog.dismiss();
+                startExportNote(noteUri, position);
+            });
+        }
+        dialog.show();
+    }
+
+    /** 启动系统文档创建器（ACTION_CREATE_DOCUMENT），将指定笔记导出为纯文本文件。 */
+    private void startExportNote(Uri noteUri, int position) {
+        String noteTitle = resolveNoteTitle(noteUri, position);
+        String suggestedFileName = NoteExporter.buildSuggestedFileName(
+                noteTitle, getString(R.string.export_default_filename));
+
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType(NoteExporter.MIME_TYPE_TEXT_PLAIN);
+        intent.putExtra(Intent.EXTRA_TITLE, suggestedFileName);
+
+        pendingExportUri = noteUri;
+        try {
+            startActivityForResult(intent, REQUEST_CODE_EXPORT_NOTE);
+        } catch (ActivityNotFoundException e) {
+            pendingExportUri = null;
+            Log.e(TAG, "No activity found to handle ACTION_CREATE_DOCUMENT", e);
+            Toast.makeText(this, R.string.export_no_picker, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** 解析待导出笔记的建议标题：优先取标题列，无标题小记尝试取正文首行，均为空则交由调用方回退默认名。 */
+    private String resolveNoteTitle(Uri noteUri, int position) {
+        Object item = getListAdapter().getItem(position);
+        if (item instanceof Cursor) {
+            Cursor cursor = (Cursor) item;
+            if (!cursor.isClosed()) {
+                String title = cursor.getString(COLUMN_INDEX_TITLE);
+                if (title != null && !title.trim().isEmpty()) {
+                    return title;
+                }
+                String body = cursor.getString(COLUMN_INDEX_NOTE);
+                if (body != null && !body.trim().isEmpty()) {
+                    return NoteEditor.splitTitleAndNote(body.trim())[0];
+                }
+                return title;
+            }
+        }
+        try (Cursor cursor = getContentResolver().query(
+                noteUri,
+                new String[] { NotePad.Notes.COLUMN_NAME_TITLE, NotePad.Notes.COLUMN_NAME_NOTE },
+                null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                String title = cursor.getString(0);
+                if (title != null && !title.trim().isEmpty()) {
+                    return title;
+                }
+                String body = cursor.getString(1);
+                if (body != null && !body.trim().isEmpty()) {
+                    return NoteEditor.splitTitleAndNote(body.trim())[0];
+                }
+                return title;
+            }
+        }
+        return null;
+    }
+
+    /** 接收系统文件选择器回调并在后台线程写出 UTF-8 纯文本。 */
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode != REQUEST_CODE_EXPORT_NOTE) {
+            super.onActivityResult(requestCode, resultCode, data);
+            return;
+        }
+
+        final Uri sourceUri = pendingExportUri;
+        pendingExportUri = null;
+
+        if (resultCode == RESULT_CANCELED) {
+            Toast.makeText(this, R.string.export_cancelled, Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        final Uri targetUri = data != null ? data.getData() : null;
+        if (resultCode != RESULT_OK || sourceUri == null || targetUri == null) {
+            Toast.makeText(this, R.string.export_failed, Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        final Context appContext = getApplicationContext();
+        EXPORT_EXECUTOR.execute(() -> {
+            int messageResId;
+            try {
+                NoteExporter.exportNoteToUri(appContext.getContentResolver(), sourceUri, targetUri);
+                messageResId = R.string.export_success;
+            } catch (IOException e) {
+                Log.e(TAG, "Failed to export note " + sourceUri + " to " + targetUri, e);
+                messageResId = R.string.export_failed;
+            }
+            final int finalMessageResId = messageResId;
+            MAIN_HANDLER.post(() -> Toast.makeText(
+                    appContext, finalMessageResId, Toast.LENGTH_SHORT).show());
+        });
+    }
+
+    /** 五种色点：44dp 无障碍触控热区 + 中心白色对勾与双层外环，解决同色系描边看不清的问题。 */
+    private void bindColorChoices(LinearLayout row, String[] colorKey, Uri noteUri) {
+        row.removeAllViews();
+        float density = getResources().getDisplayMetrics().density;
+        int touchSize = Math.round(44 * density);
+        int dotSize = Math.round(32 * density);
+        int ringSize = Math.round(40 * density);
+        int checkSize = Math.round(16 * density);
+
+        for (int i = 0; i < NOTE_COLOR_KEYS.length; i++) {
+            final String key = NOTE_COLOR_KEYS[i];
+            boolean selected = key.equals(colorKey[0]);
+            int tagColor = getResources().getColor(colorResForKey(key));
+
+            FrameLayout slot = new FrameLayout(this);
+            LinearLayout.LayoutParams slotLp = new LinearLayout.LayoutParams(
+                    touchSize, touchSize);
+            if (i < NOTE_COLOR_KEYS.length - 1) {
+                slotLp.setMarginEnd(Math.round(8 * density));
+            }
+            slot.setLayoutParams(slotLp);
+            slot.setContentDescription(getString(colorLabelResForKey(key)));
+
+            if (selected) {
+                View ring = new View(this);
+                FrameLayout.LayoutParams ringLp = new FrameLayout.LayoutParams(
+                        ringSize, ringSize, Gravity.CENTER);
+                ring.setLayoutParams(ringLp);
+                GradientDrawable ringShape = new GradientDrawable();
+                ringShape.setShape(GradientDrawable.OVAL);
+                ringShape.setColor(Color.TRANSPARENT);
+                ringShape.setStroke(Math.round(2f * density), tagColor);
+                ring.setBackground(ringShape);
+                slot.addView(ring);
+            }
+
+            View dot = new View(this);
+            FrameLayout.LayoutParams dotLp = new FrameLayout.LayoutParams(
+                    dotSize, dotSize, Gravity.CENTER);
+            dot.setLayoutParams(dotLp);
+            GradientDrawable shape = new GradientDrawable();
+            shape.setShape(GradientDrawable.OVAL);
+            shape.setColor(tagColor);
+            shape.setStroke(Math.round(1f * density), 0x22000000);
+            dot.setBackground(shape);
+            slot.addView(dot);
+
+            if (selected) {
+                ImageView check = new ImageView(this);
+                FrameLayout.LayoutParams checkLp = new FrameLayout.LayoutParams(
+                        checkSize, checkSize, Gravity.CENTER);
+                check.setLayoutParams(checkLp);
+                check.setImageResource(R.drawable.ic_np_check_white);
+                slot.addView(check);
+            }
+
+            slot.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                colorKey[0] = key;
+                writeNoteColumn(noteUri, NotePad.Notes.COLUMN_NAME_COLOR, key);
+                bindColorChoices(row, colorKey, noteUri);
+            });
+            row.addView(slot);
+        }
     }
 
     /**
@@ -1058,102 +1973,15 @@ public class NotesList extends ListActivity {
             // result contains the new URI
             setResult(RESULT_OK, new Intent().setData(uri));
         } else {
-
-            // Sends out an Intent to start an Activity that can handle ACTION_EDIT. The
-            // Intent's data is the note ID URI. The effect is to call NoteEdit.
-            startActivity(new Intent(Intent.ACTION_EDIT, uri));
-        }
-    }
-
-    // 启动系统文档创建器（ACTION_CREATE_DOCUMENT），让用户自行选择保存目录与文件名。
-    // 发起前将基于真实行 ID 构造的 noteUri 存入 pendingExportUri，position 用于读取建议文件名；
-    // 这样即使存在同名笔记或等待回调期间界面重建，仍能精确定位源笔记。
-    private void startExportNote(Uri noteUri, int position) {
-        // 先解析该行笔记标题并清理成合法的 .txt 建议文件名。
-        String noteTitle = resolveNoteTitle(noteUri, position);
-        String suggestedFileName = NoteExporter.buildSuggestedFileName(
-                noteTitle, getString(R.string.export_default_filename));
-
-        // 构造系统文档创建意图，声明可打开的纯文本类型及预填文件名。
-        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType(NoteExporter.MIME_TYPE_TEXT_PLAIN);
-        intent.putExtra(Intent.EXTRA_TITLE, suggestedFileName);
-
-        // 先保存目标笔记身份再跳转，避免回调到达前状态未落定。
-        pendingExportUri = noteUri;
-        try {
-            startActivityForResult(intent, REQUEST_CODE_EXPORT_NOTE);
-        } catch (ActivityNotFoundException e) {
-            // 极少数精简系统若缺失文档创建器，及时清理暂存状态并提示用户。
-            pendingExportUri = null;
-            Log.e(TAG, "No activity found to handle ACTION_CREATE_DOCUMENT", e);
-            Toast.makeText(this, R.string.export_no_picker, Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    // 读取指定笔记的标题，供生成默认导出文件名使用。
-    // 优先从当前列表游标按 position 直接取值；若游标已关闭或不可用，则按单条 noteUri 补查数据库，
-    // 仍查不到时返回 null，由调用方回退至默认文件名。
-    private String resolveNoteTitle(Uri noteUri, int position) {
-        Object item = getListAdapter().getItem(position);
-        if (item instanceof Cursor) {
-            Cursor cursor = (Cursor) item;
-            if (!cursor.isClosed()) {
-                return cursor.getString(COLUMN_INDEX_TITLE);
+            // 小记弹出大圆角速记卡片；文档直接打开全屏结构化文档编辑器。
+            Cursor cursor = (Cursor) getListAdapter().getItem(position);
+            if (cursor != null
+                    && cursor.getInt(COLUMN_INDEX_TYPE) == NotePad.Notes.TYPE_QUICK_NOTE) {
+                QuickNoteSheet.show(this, getIntent().getData(), uri, this::refreshNotes);
+            } else {
+                startActivity(new Intent(Intent.ACTION_EDIT, uri));
             }
         }
-        // 兜底按单条 URI 精确查询标题列，并由 try-with-resources 确保临时游标关闭。
-        try (Cursor cursor = getContentResolver().query(
-                noteUri, new String[] { NotePad.Notes.COLUMN_NAME_TITLE }, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst()) {
-                return cursor.getString(0);
-            }
-        }
-        return null;
-    }
-
-    // 接收系统文档创建器返回的结果并驱动后台流复制。
-    // 区分用户取消、返回参数或源身份异常以及正常选定目标 URI 三种情况；
-    // 正常确认后在独立后台线程复制纯文本流，待实际落盘关闭完成后再切回主线程提示成功或失败。
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (requestCode != REQUEST_CODE_EXPORT_NOTE) {
-            super.onActivityResult(requestCode, resultCode, data);
-            return;
-        }
-
-        // 无论结果如何都先消费并清空暂存的源笔记 URI，避免后续操作误用旧对象。
-        final Uri sourceUri = pendingExportUri;
-        pendingExportUri = null;
-
-        if (resultCode == RESULT_CANCELED) {
-            Toast.makeText(this, R.string.export_cancelled, Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        final Uri targetUri = data != null ? data.getData() : null;
-        if (resultCode != RESULT_OK || sourceUri == null || targetUri == null) {
-            Toast.makeText(this, R.string.export_failed, Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        // 使用 Application Context 执行后台复制与结果提示，防止导出期间旋转屏幕造成 Activity 泄漏。
-        final Context appContext = getApplicationContext();
-        EXPORT_EXECUTOR.execute(() -> {
-            int messageResId;
-            try {
-                NoteExporter.exportNoteToUri(appContext.getContentResolver(), sourceUri, targetUri);
-                messageResId = R.string.export_success;
-            } catch (IOException e) {
-                Log.e(TAG, "Failed to export note " + sourceUri + " to " + targetUri, e);
-                messageResId = R.string.export_failed;
-            }
-            // 仅在流复制与关闭输出流全部完成后，切回主线程向用户反馈最终结果。
-            final int finalMessageResId = messageResId;
-            MAIN_HANDLER.post(() -> Toast.makeText(
-                    appContext, finalMessageResId, Toast.LENGTH_SHORT).show());
-        });
     }
 
     /**

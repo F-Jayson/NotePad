@@ -8,6 +8,7 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
@@ -16,13 +17,18 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Path;
 import android.graphics.Region;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
+import android.os.LocaleList;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
+
+import java.util.Locale;
 
 /**
  * 管理应用内的深浅色外观。
@@ -38,9 +44,15 @@ final class ThemeHelper {
     private static final String KEY_MODE = "theme_mode";
     // 纸张样式独立于昼夜模式，切换主题时沿用同一种纸张。
     private static final String KEY_WARM_PAPER = "warm_paper";
+    // 应用内语言偏好，独立于系统语言设置。
+    private static final String KEY_LANGUAGE = "app_language";
     static final int MODE_SYSTEM = 0;
     static final int MODE_LIGHT = 1;
     static final int MODE_DARK = 2;
+    static final String LANG_SYSTEM = "system";
+    static final String LANG_ZH = "zh";
+    static final String LANG_EN = "en";
+    static final String LANG_JA = "ja";
 
     // 切换外观前截下的旧界面及揭示动画圆心，供重建后的 Activity 播放过渡动画。
     private static Bitmap sRevealBitmap;
@@ -61,30 +73,100 @@ final class ThemeHelper {
 
     /** 所有笔记共用纸张选择，首次打开使用白纸。 */
     static boolean usesWarmPaper(Context context) {
+        String paper = prefs(context).getString(EditorStylePrefs.KEY_PAPER_STYLE, null);
+        if (paper != null) {
+            return EditorStylePrefs.PAPER_WARM.equals(paper);
+        }
         return prefs(context).getBoolean(KEY_WARM_PAPER, false);
     }
 
     static void setWarmPaper(Context context, boolean warm) {
-        prefs(context).edit().putBoolean(KEY_WARM_PAPER, warm).apply();
+        prefs(context).edit()
+                .putBoolean(KEY_WARM_PAPER, warm)
+                .putString(EditorStylePrefs.KEY_PAPER_STYLE,
+                        warm ? EditorStylePrefs.PAPER_WARM : EditorStylePrefs.PAPER_WHITE)
+                .apply();
+    }
+
+    /** 读取当前语言设置。还没选过语言时用简体中文，不跟着英文系统走。 */
+    static String getLanguage(Context context) {
+        return prefs(context).getString(KEY_LANGUAGE, LANG_ZH);
+    }
+
+    /** 保存用户选择的语言编码（system / zh / en / ja）。 */
+    static void setLanguage(Context context, String language) {
+        String normalized = language == null ? LANG_SYSTEM : language;
+        prefs(context).edit().putString(KEY_LANGUAGE, normalized).apply();
+    }
+
+    /** 根据语言编码返回对应 Locale；跟随系统时返回当前资源配置中的首选 Locale。 */
+    @SuppressWarnings("deprecation")
+    static Locale resolveLocale(Context context) {
+        String code = getLanguage(context);
+        Locale explicit = localeForCode(code);
+        if (explicit != null) {
+            return explicit;
+        }
+        Configuration config = context.getResources().getConfiguration();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !config.getLocales().isEmpty()) {
+            return config.getLocales().get(0);
+        }
+        return config.locale != null ? config.locale : Locale.getDefault();
+    }
+
+    static Locale localeForCode(String code) {
+        if (LANG_ZH.equals(code)) {
+            return Locale.SIMPLIFIED_CHINESE;
+        } else if (LANG_EN.equals(code)) {
+            return Locale.US;
+        } else if (LANG_JA.equals(code)) {
+            return Locale.JAPAN;
+        }
+        return null;
     }
 
     /**
-     * 在 Activity.attachBaseContext 中调用。选择“跟随系统”时不做覆盖；
-     * 固定深浅色时只覆盖 uiMode，其余配置保持未定义，以免覆盖系统字号等设置。
+     * 在 Activity.attachBaseContext 中调用。将深浅色 uiMode 与应用内语言 Locale 合并到同一次
+     * Configuration 覆盖中，避免多次调用冲突并保持 fontScale 不覆盖系统字号。
      */
+    @SuppressWarnings("deprecation")
     static void applyNightMode(Activity activity, Context base) {
         int mode = getMode(base);
-        if (mode == MODE_SYSTEM) {
+        String language = getLanguage(base);
+        Locale targetLocale = localeForCode(language);
+
+        // 当跟随系统且系统首选语言为中文时，单列中文 Locale 防止多语言列表意外命中 values-en。
+        if (targetLocale == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            Configuration baseConfig = base.getResources().getConfiguration();
+            if (!baseConfig.getLocales().isEmpty()) {
+                Locale primary = baseConfig.getLocales().get(0);
+                if ("zh".equals(primary.getLanguage())) {
+                    targetLocale = primary;
+                }
+            }
+        }
+
+        if (mode == MODE_SYSTEM && targetLocale == null) {
             return;
         }
         Configuration override = new Configuration();
         // API 25 及以下 new Configuration() 会把字号设为 1.0，置 0 表示不覆盖系统字号。
         override.fontScale = 0f;
-        int type = base.getResources().getConfiguration().uiMode
-                & Configuration.UI_MODE_TYPE_MASK;
-        int night = mode == MODE_DARK
-                ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO;
-        override.uiMode = type | night;
+        if (mode != MODE_SYSTEM) {
+            int type = base.getResources().getConfiguration().uiMode
+                    & Configuration.UI_MODE_TYPE_MASK;
+            int night = mode == MODE_DARK
+                    ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO;
+            override.uiMode = type | night;
+        }
+        if (targetLocale != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                override.setLocales(new LocaleList(targetLocale));
+            } else {
+                override.setLocale(targetLocale);
+            }
+            override.setLayoutDirection(targetLocale);
+        }
         activity.applyOverrideConfiguration(override);
     }
 
@@ -213,6 +295,72 @@ final class ThemeHelper {
 
     private static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    /**
+     * 统一配置贴底抽屉窗口：背景直接延伸至屏幕物理最底沿，避免全面屏手势导航栏处漏出底层内容，
+     * 同时把系统栏底部插槽安全叠加到抽屉根布局下内边距，避免手势横条遮挡按钮。
+     */
+    static void setupBottomSheetWindow(Activity host, Dialog dialog, final View sheetRoot) {
+        Window window = dialog.getWindow();
+        if (window == null) {
+            return;
+        }
+        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        window.setWindowAnimations(R.style.NotePad_BottomSheetAnimation);
+        WindowManager.LayoutParams lp = window.getAttributes();
+        lp.width = WindowManager.LayoutParams.MATCH_PARENT;
+        lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
+        lp.gravity = Gravity.BOTTOM;
+        lp.dimAmount = 0.32f;
+        window.setAttributes(lp);
+        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            window.setNavigationBarColor(host.getResources().getColor(R.color.np_surface));
+            if (!isNight(host) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                View decor = window.getDecorView();
+                decor.setSystemUiVisibility(
+                        decor.getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Api30.setDecorFitsSystemWindows(window, false);
+        }
+        if (sheetRoot != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
+            final int baseBottom = sheetRoot.getPaddingBottom();
+            sheetRoot.setOnApplyWindowInsetsListener((v, insets) -> {
+                v.setPadding(v.getPaddingLeft(), v.getPaddingTop(),
+                        v.getPaddingRight(), baseBottom + insets.getSystemWindowInsetBottom());
+                return insets;
+            });
+        }
+    }
+
+    /**
+     * 将居中圆角弹窗（删除确认、语言选择等）限制在舒适阅读宽度内，防止宽屏过宽或窄屏换行突兀。
+     */
+    static void constrainDialogWidth(Context context, Dialog dialog) {
+        Window window = dialog.getWindow();
+        if (window == null) {
+            return;
+        }
+        float density = context.getResources().getDisplayMetrics().density;
+        int screenW = context.getResources().getDisplayMetrics().widthPixels;
+        int maxW = Math.round(360 * density);
+        WindowManager.LayoutParams lp = window.getAttributes();
+        lp.width = Math.min(maxW, Math.round(screenW * 0.88f));
+        window.setAttributes(lp);
+    }
+
+    /** 隔离 API 30 才有的 Window.setDecorFitsSystemWindows，防止低版本系统类校验告警。 */
+    private static final class Api30 {
+        static void setDecorFitsSystemWindows(Window window, boolean decorFits) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                window.setDecorFitsSystemWindows(decorFits);
+            }
+        }
     }
 
     /**

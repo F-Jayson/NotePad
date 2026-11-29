@@ -121,7 +121,8 @@ public final class NotePad {
         /**
          * The default sort order for this table
          */
-        public static final String DEFAULT_SORT_ORDER = "modified DESC";
+        // 置顶在前，其余仍按最近修改时间。未置顶笔记之间的顺序与原来一致。
+        public static final String DEFAULT_SORT_ORDER = "pinned DESC, modified DESC";
 
         /*
          * Column definitions
@@ -150,5 +151,22 @@ public final class NotePad {
          * <P>Type: INTEGER (long from System.curentTimeMillis())</P>
          */
         public static final String COLUMN_NAME_MODIFICATION_DATE = "modified";
+
+        /** 1 表示置顶，其他值视为未置顶。 */
+        public static final String COLUMN_NAME_PINNED = "pinned";
+
+        /** 卡片色点。空值或无法识别的值按薄荷绿显示。 */
+        public static final String COLUMN_NAME_COLOR = "color";
+
+        /** 1 表示这条笔记使用 Markdown。 */
+        public static final String COLUMN_NAME_MARKDOWN = "markdown";
+
+        /** 笔记形态：0 为轻量小记，1 为结构化文档。 */
+        public static final String COLUMN_NAME_TYPE = "note_type";
+        public static final int TYPE_QUICK_NOTE = 0;
+        public static final int TYPE_DOCUMENT = 1;
+
+        /** 新建或打开编辑页时传递期望笔记形态的 Intent Extra。 */
+        public static final String EXTRA_NOTE_TYPE = "com.example.android.notepad.NOTE_TYPE";
     }
 }

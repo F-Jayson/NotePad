@@ -1,51 +1,92 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 深色模式配色：深青黑底色上叠加低饱和的青、蓝、紫柔光，玻璃卡片改为低透明度白色。 -->
+<!-- 深色模式配色：沉静墨岩底色配温润青玉高亮，降低夜间阅读眩光。 -->
 <resources>
-    <!-- 深色模式素雅暗岩底色与柔和点阵手账底纹，去除彩色渐变。 -->
-    <color name="np_background">#FF101517</color>
-    <color name="np_pattern_dot">#20FFFFFF</color>
-    <color name="np_pattern_cross">#3845D6B8</color>
+    <!-- 深色模式墨岩底色与克制点阵手账底纹 -->
+    <color name="np_background">#FF0E1416</color>
+    <color name="np_pattern_dot">#1CFFFFFF</color>
+    <color name="np_pattern_cross">#3440D4B6</color>
 
-    <color name="np_text_primary">#FFE8F3F1</color>
-    <color name="np_text_secondary">#FFA2B6B2</color>
-    <color name="np_text_tertiary">#FF6E8480</color>
+    <color name="np_text_primary">#FFE8F2F0</color>
+    <color name="np_text_secondary">#FF9CB2AE</color>
+    <color name="np_text_tertiary">#FF6A807C</color>
 
-    <color name="np_accent">#FF45D6B8</color>
-    <color name="np_accent_soft">#2645D6B8</color>
+    <color name="np_accent">#FF40D4B6</color>
+    <color name="np_accent_end">#FF26B397</color>
+    <color name="np_accent_soft">#2640D4B6</color>
     <color name="np_on_accent">#FF06201B</color>
-    <color name="np_highlight">#5945D6B8</color>
+    <color name="np_highlight">#5240D4B6</color>
     <color name="np_search_mark">#FF7CF0D6</color>
 
-    <!-- 深色卡片与输入框采用不透明炭灰表面，避免点阵底纹透过卡片干扰正文阅读。 -->
-    <color name="np_glass">#F0182124</color>
-    <color name="np_glass_pressed">#FF202B2F</color>
-    <color name="np_glass_stroke">#26FFFFFF</color>
+    <!-- 深色模式下的删除警告色与未保存琥珀色 -->
+    <color name="np_danger">#FFFF7070</color>
+    <color name="np_danger_soft">#24FF7070</color>
+    <color name="np_warning">#FFFFB74D</color>
+
+    <!-- 深色卡片与置顶卡片采用有层次的炭灰表面 -->
+    <color name="np_glass">#F4161F22</color>
+    <color name="np_glass_pinned">#F71A2629</color>
+    <color name="np_glass_pressed">#FF202C30</color>
+    <color name="np_glass_stroke">#22FFFFFF</color>
+    <color name="np_glass_pinned_stroke">#4D40D4B6</color>
     <color name="np_glass_sheen">#12FFFFFF</color>
     <color name="np_glass_sheen_end">#00FFFFFF</color>
     <color name="np_ripple">#24FFFFFF</color>
-    <color name="np_field">#FF141C1F</color>
+    <color name="np_field">#FF141D20</color>
 
-    <color name="np_header_scrim_top">#F50C1315</color>
-    <color name="np_header_scrim_bottom">#D90C1315</color>
+    <color name="np_header_scrim_top">#F70E1416</color>
+    <color name="np_header_scrim_bottom">#EC0E1416</color>
     <color name="np_hairline">#1FFFFFFF</color>
 
     <color name="np_surface">#FF172124</color>
-    <color name="np_chip">#14FFFFFF</color>
+    <color name="np_chip">#16FFFFFF</color>
+    <color name="np_stats_scrim">#CC161F22</color>
 
-    <!-- 深色编辑器中的白纸以蓝灰呈现，暖纸使用深棕和暖色墨水。 -->
-    <color name="np_editor_background">@color/np_background</color>
+    <!-- 深色编辑器六种信纸配色与对应外框氛围底色 -->
+    <color name="np_editor_background">#FF0E1416</color>
     <color name="np_editor_ink">@color/np_text_primary</color>
-    <color name="np_paper_white">#FF192B37</color>
-    <color name="np_paper_warm">#FF352E2A</color>
+    <color name="np_paper_white">#FF17242C</color>
+    <color name="np_paper_white_outer">#FF0F181E</color>
+    <color name="np_paper_warm">#FF2E2723</color>
+    <color name="np_paper_warm_outer">#FF1C1815</color>
     <color name="np_paper_warm_ink">#FFF1E5D5</color>
-    <color name="np_paper_warm_line">#FF52453C</color>
-    <color name="np_editor_line">#29FFFFFF</color>
-    <color name="np_paper_white_tab">#FF73A7A9</color>
+    <color name="np_paper_warm_line">#FF4B3F36</color>
+    <color name="np_editor_line">#26FFFFFF</color>
+    <color name="np_paper_white_tab">#FF6BB0AD</color>
     <color name="np_paper_warm_tab">#FFC39B6A</color>
+    <!-- T12 深色模式下的豆沙绿、雾蓝、樱粉、牛皮纸 -->
+    <color name="np_paper_sage">#FF192821</color>
+    <color name="np_paper_sage_outer">#FF101A15</color>
+    <color name="np_paper_sage_ink">#FFE3F2E8</color>
+    <color name="np_paper_sage_line">#FF2D473B</color>
+    <color name="np_paper_sage_tab">#FF59A37E</color>
+    <color name="np_paper_sky">#FF162332</color>
+    <color name="np_paper_sky_outer">#FF0F1722</color>
+    <color name="np_paper_sky_ink">#FFE2EEF9</color>
+    <color name="np_paper_sky_line">#FF2A4059</color>
+    <color name="np_paper_sky_tab">#FF5C98D6</color>
+    <color name="np_paper_blush">#FF2C1E23</color>
+    <color name="np_paper_blush_outer">#FF1B1216</color>
+    <color name="np_paper_blush_ink">#FFF6E4E8</color>
+    <color name="np_paper_blush_line">#FF4A323A</color>
+    <color name="np_paper_blush_tab">#FFC97E8F</color>
+    <color name="np_paper_kraft">#FF2B221B</color>
+    <color name="np_paper_kraft_outer">#FF1A1510</color>
+    <color name="np_paper_kraft_ink">#FFEDE0CE</color>
+    <color name="np_paper_kraft_line">#FF46392D</color>
+    <color name="np_paper_kraft_tab">#FFA67848</color>
+    <color name="np_rule_margin_accent">#66E08989</color>
+
+    <!-- T13 深色模式自动映射的高对比护眼墨色 -->
+    <color name="np_ink_charcoal">#FFECEFF1</color>
+    <color name="np_ink_navy">#FF9AC4F0</color>
+    <color name="np_ink_pine">#FF8FD6B8</color>
+    <color name="np_ink_caramel">#FFE3B891</color>
+    <color name="np_ink_wine">#FFF0A1B4</color>
+    <color name="np_ink_plum">#FFC7B2F0</color>
 
     <color name="np_bar_scrim">#00000000</color>
 
-    <color name="np_tag_mint">#FF45D6B8</color>
+    <color name="np_tag_mint">#FF40D4B6</color>
     <color name="np_tag_sky">#FF62B4FF</color>
     <color name="np_tag_lavender">#FFAFA3FF</color>
     <color name="np_tag_peach">#FFFFAA8A</color>

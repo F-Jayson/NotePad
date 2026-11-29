@@ -56,6 +56,7 @@
             android:exported="true"
             android:theme="@style/Theme.NotePad.Editor"
             android:screenOrientation="sensor"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="keyboardHidden|orientation"
         >
             <!-- This filter says that we can view or edit the data of

@@ -21,4 +21,7 @@
     <item android:id="@+id/menu_cloud_backup"
           android:title="@string/menu_cloud_backup"
           android:showAsAction="never" />
+    <!-- T11 应用内语言切换入口，同步更新界面文案与日期时间显示格式。 -->
+    <item android:id="@+id/menu_language"
+          android:title="@string/menu_language" />
 </menu>
