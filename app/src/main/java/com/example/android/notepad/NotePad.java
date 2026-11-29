@@ -160,5 +160,13 @@ public final class NotePad {
 
         /** 1 表示这条笔记使用 Markdown。 */
         public static final String COLUMN_NAME_MARKDOWN = "markdown";
+
+        /** 笔记形态：0 为轻量小记，1 为结构化文档。 */
+        public static final String COLUMN_NAME_TYPE = "note_type";
+        public static final int TYPE_QUICK_NOTE = 0;
+        public static final int TYPE_DOCUMENT = 1;
+
+        /** 新建或打开编辑页时传递期望笔记形态的 Intent Extra。 */
+        public static final String EXTRA_NOTE_TYPE = "com.example.android.notepad.NOTE_TYPE";
     }
 }
