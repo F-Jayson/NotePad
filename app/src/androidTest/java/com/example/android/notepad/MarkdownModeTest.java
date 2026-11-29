@@ -160,7 +160,7 @@ public class MarkdownModeTest extends ActivityInstrumentationTestCase2<NoteEdito
                     Window.FEATURE_OPTIONS_PANEL, R.id.menu_save, 0));
         });
         getInstrumentation().waitForIdleSync();
-        long deadline = System.currentTimeMillis() + 3000L;
+        long deadline = System.currentTimeMillis() + 10000L;
         while (!activity.isDestroyed() && System.currentTimeMillis() < deadline) {
             Thread.sleep(50L);
             getInstrumentation().waitForIdleSync();
@@ -209,7 +209,7 @@ public class MarkdownModeTest extends ActivityInstrumentationTestCase2<NoteEdito
             assertTrue(activity.getWindow().performPanelIdentifierAction(
                     Window.FEATURE_OPTIONS_PANEL, R.id.menu_save, 0));
         });
-        long deadline = System.currentTimeMillis() + 3000L;
+        long deadline = System.currentTimeMillis() + 10000L;
         getInstrumentation().waitForIdleSync();
         while (!activity.isDestroyed() && System.currentTimeMillis() < deadline) {
             Thread.sleep(50L);

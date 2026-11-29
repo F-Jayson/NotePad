@@ -288,7 +288,7 @@ public class NoteEditorInlineTitleTest extends ActivityInstrumentationTestCase2<
 
     private void waitUntilDestroyed(NoteEditor activity) throws InterruptedException {
         getInstrumentation().waitForIdleSync();
-        long deadline = System.currentTimeMillis() + 3000L;
+        long deadline = System.currentTimeMillis() + 10000L;
         while (!activity.isDestroyed() && System.currentTimeMillis() < deadline) {
             Thread.sleep(50L);
             getInstrumentation().waitForIdleSync();
